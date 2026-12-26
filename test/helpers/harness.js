@@ -26,6 +26,7 @@ export async function setupTestApp() {
   process.env.APP_BASE_URL = "http://localhost:5173";
   process.env.LOG_OUTBOUND = "false";
   process.env.BACKGROUND_DISPATCH = "false";
+  process.env.CHANNEL_CALLBACK_SECRET = "test-channel-secret";
 
   const { pool } = await import("../../src/db.js");
   try {
@@ -43,15 +44,24 @@ export async function setupTestApp() {
   await once(server, "listening");
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  async function request(method, path, { token, body, headers = {} } = {}) {
+  async function request(method, path, { token, body, form, headers = {} } = {}) {
+    let payload;
+    const contentType = {};
+    if (form !== undefined) {
+      payload = new URLSearchParams(form);
+      contentType["content-type"] = "application/x-www-form-urlencoded";
+    } else if (body !== undefined) {
+      payload = JSON.stringify(body);
+      contentType["content-type"] = "application/json";
+    }
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: {
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...contentType,
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: payload,
     });
     const text = await response.text();
     let json = null;
