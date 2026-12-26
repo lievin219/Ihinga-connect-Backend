@@ -67,6 +67,26 @@ Quantities support up to three decimal places; asking prices support up to two. 
 - `POST /api/market/requests` lets a buyer (`customer`) post what they want: `cropName`, `quantityKg`, and optional `maxPricePerKgRwf`, `district` (defaults to the buyer's), `neededBy`, `notes`.
 - `DELETE /api/market/requests/:requestId` closes a request.
 
+## Group buying API
+
+Buyers in other locations pool their orders on a farmer's listing, choose a delivery hub, and each pay only their share of the goods and the transport. All endpoints need a bearer token.
+
+Order status flow: `open` → `awaiting_payment` → `ready_for_pickup` → `in_transit` → `delivered`, or `cancelled` before pickup.
+
+- `GET /api/hubs` (public) lists active delivery hubs. Optional `district`.
+- `POST /api/hubs` and `PATCH /api/hubs/:hubId` (admin) manage hubs: `name`, `district`, optional `sector`, `address`, `latitude` and `longitude` (together), `isActive`.
+- `GET /api/group-orders` lists open group orders buyers can join. Optional `crop`, `district` (hub district), `listingId`, `limit`, `offset`.
+- `GET /api/group-orders/mine` lists orders the user buys in or sells.
+- `GET /api/group-orders/:orderId` returns an order. Participants and the farmer see every buyer's quantity and share; a buyer sees `myParticipation` with `amountDueRwf` and, once they have paid and the order is ready, the `deliveryCode` to give the driver.
+- `POST /api/group-orders` (customer) starts a group order: `listingId`, `quantity` (in the listing's unit), `hubId`, optional `closesAt`. The quantity is reserved from the listing immediately. The listing needs an asking price and a weight per unit. Ordering before `availableFrom` works as a pre-order.
+- `POST /api/group-orders/:orderId/join` (customer) with `quantity` joins an open order.
+- `POST /api/group-orders/:orderId/leave` (customer) leaves before the farmer confirms; the quantity returns to the listing.
+- `POST /api/group-orders/:orderId/confirm` (the listing's farmer) accepts the order. Transport is priced from the estimated road distance between the listing's district and the hub and the total weight, then split between buyers by weight. Buyers are notified by SMS of the amount due and have `ORDER_PAYMENT_WINDOW_HOURS` (default 24) to pay.
+- `POST /api/group-orders/:orderId/pay` (customer) starts a mobile money payment for the buyer's share. Optional `phone` (defaults to the account phone). Repeating the call while a payment is pending returns the same payment. When every buyer has paid, the order becomes `ready_for_pickup`.
+- `POST /api/group-orders/:orderId/cancel` (the farmer or an admin) with optional `reason` cancels before pickup. Reserved quantities return to the listing and paid buyers are refunded.
+
+Run `npm run jobs:orders` every few minutes to cancel (and refund) orders whose payment deadline passed. Transport rates come from `TRANSPORT_BASE_FEE_RWF`, `TRANSPORT_RATE_PER_KM_RWF` and `TRANSPORT_RATE_PER_TONNE_KM_RWF`; the defaults are placeholders until driver research gives real costs.
+
 ## Payments API (mobile money escrow)
 
 Buyers pay through mobile money. Money is held in escrow (recorded in `payments`) and only paid out (recorded in `payouts`) to the farmer and driver after delivery is confirmed. All amounts are whole Rwandan francs.
