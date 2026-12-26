@@ -29,6 +29,7 @@ export function cropListing(row) {
     isAvailable: row.is_available,
     isPerishable: row.is_perishable,
     description: row.description,
+    cooperativeId: row.cooperative_id,
     location: {
       district: row.district,
       province: row.province,
@@ -47,7 +48,7 @@ export function cropListing(row) {
 export const publicListingColumns = `
   c.id, c.farmer_id, c.crop_name, c.quantity_available, c.unit, c.unit_weight_kg, c.price_per_unit_rwf,
   c.quality_grade, TO_CHAR(c.available_from, 'YYYY-MM-DD') AS available_from,
-  c.is_available, c.is_perishable, c.description, c.district, d.province, c.sector,
+  c.is_available, c.is_perishable, c.description, c.cooperative_id, c.district, d.province, c.sector,
   c.created_at, c.updated_at,
   u.full_name AS farmer_name, u.district AS farmer_district
 `;

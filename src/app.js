@@ -12,6 +12,8 @@ import inputsRouter from "./inputs/routes.js";
 import inputGroupOrdersRouter from "./inputs/group-orders.js";
 import verificationRouter from "./verification/routes.js";
 import adviceRouter from "./advice/routes.js";
+import cooperativesRouter from "./cooperatives/routes.js";
+import messagesRouter from "./messages/routes.js";
 import { pool } from "./db.js";
 import { cors } from "./lib/cors.js";
 
@@ -34,6 +36,8 @@ app.use("/api/inputs/group-orders", inputGroupOrdersRouter);
 app.use("/api/inputs", inputsRouter);
 app.use("/api/verify", verificationRouter);
 app.use("/api/advice", adviceRouter);
+app.use("/api/cooperatives", cooperativesRouter);
+app.use("/api/messages", messagesRouter);
 
 app.get("/api/health", (request, response) => {
   response.json({ status: "ok" });
