@@ -8,7 +8,11 @@
     "dev": "nodemon src/server.js",
     "db:migrate": "node src/migrate.js",
     "auth:create-admin": "node src/create-admin.js",
-    "test": "node --test"
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "jobs:sms": "node src/jobs/flush-sms.js",
+    "jobs:payments": "node src/jobs/reconcile-payments.js",
+    "jobs:orders": "node src/jobs/expire-orders.js",
+    "jobs:tips": "node src/jobs/send-tips.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
