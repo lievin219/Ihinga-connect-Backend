@@ -17,12 +17,17 @@ import {
   normalizeEmail,
   normalizePhone,
   requireObjectBody,
+  requirePrivacyConsent,
   SELF_SERVICE_ROLES,
   STAFF_ROLES,
+  validateLanguage,
+  validateOptionalSector,
   validatePassword,
   validateProfile,
+  validateProfileUpdate,
   validateRole,
 } from "./validation.js";
+import { resolveDistrict } from "../lib/districts.js";
 
 const router = Router();
 const passwordRounds = 12;
@@ -60,6 +65,8 @@ function publicUser(user) {
     phone: user.phone,
     email: user.email,
     district: user.district,
+    sector: user.sector ?? null,
+    preferredLanguage: user.preferred_language ?? "rw",
     role: user.role,
     emailVerified: Boolean(user.email_verified_at),
     createdAt: user.created_at,
@@ -118,6 +125,10 @@ router.post("/register", registrationLimiter, asyncRoute(async (request, respons
   const profile = validateProfile(body);
   const role = validateRole(body.role, SELF_SERVICE_ROLES);
   const password = validatePassword(body.password);
+  const sector = validateOptionalSector(body.sector);
+  const preferredLanguage = validateLanguage(body.preferredLanguage);
+  requirePrivacyConsent(body.acceptPrivacyPolicy);
+  profile.district = await resolveDistrict(pool, profile.district);
   assertEmailConfigured();
 
   const userId = randomUUID();
@@ -125,10 +136,23 @@ router.post("/register", registrationLimiter, asyncRoute(async (request, respons
 
   const user = await withTransaction(async (client) => {
     const result = await client.query(
-      `INSERT INTO users (id, full_name, phone, email, district, role, password_hash)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id, full_name, phone, email, district, role, email_verified_at, created_at`,
-      [userId, profile.fullName, profile.phone, profile.email, profile.district, role, passwordHash],
+      `INSERT INTO users (
+         id, full_name, phone, email, district, role, password_hash,
+         sector, preferred_language, privacy_consent_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+       RETURNING id, full_name, phone, email, district, sector, preferred_language, role, email_verified_at, created_at`,
+      [
+        userId,
+        profile.fullName,
+        profile.phone,
+        profile.email,
+        profile.district,
+        role,
+        passwordHash,
+        sector,
+        preferredLanguage,
+      ],
     );
     const token = await createActionToken(client, userId, "verify_email", 24 * 60);
 
@@ -161,7 +185,8 @@ router.post("/login", loginLimiter, asyncRoute(async (request, response) => {
   }
 
   const result = await pool.query(
-    `SELECT id, full_name, phone, email, district, role, email_verified_at, created_at, password_hash, auth_version
+    `SELECT id, full_name, phone, email, district, sector, preferred_language, role,
+            email_verified_at, created_at, password_hash, auth_version
      FROM users
      WHERE phone = $1 AND is_active = TRUE`,
     [phone],
@@ -184,6 +209,35 @@ router.post("/login", loginLimiter, asyncRoute(async (request, response) => {
 router.get("/me", authenticate, (request, response) => {
   response.json({ user: publicUser(request.authUser) });
 });
+
+router.patch("/me", authenticate, asyncRoute(async (request, response) => {
+  const updates = validateProfileUpdate(request.body);
+  if (updates.district) {
+    updates.district = await resolveDistrict(pool, updates.district);
+  }
+
+  const columns = {
+    fullName: "full_name",
+    district: "district",
+    sector: "sector",
+    preferredLanguage: "preferred_language",
+  };
+  const values = [];
+  const assignments = Object.entries(updates).map(([field, value]) => {
+    values.push(value);
+    return `${columns[field]} = $${values.length}`;
+  });
+  values.push(request.authUser.id);
+
+  const result = await pool.query(
+    `UPDATE users SET ${assignments.join(", ")}, updated_at = NOW()
+     WHERE id = $${values.length}
+     RETURNING id, full_name, phone, email, district, sector, preferred_language, role, email_verified_at, created_at`,
+    values,
+  );
+
+  response.json({ user: publicUser(result.rows[0]) });
+}));
 
 router.post("/verify-email", emailActionLimiter, asyncRoute(async (request, response) => {
   const token = requireTokenBody(request.body);
@@ -284,6 +338,7 @@ router.post("/admin/users", authenticate, requireRole("admin"), asyncRoute(async
   const body = requireObjectBody(request.body);
   const profile = validateProfile(body);
   const role = validateRole(body.role, STAFF_ROLES);
+  profile.district = await resolveDistrict(pool, profile.district);
   assertEmailConfigured();
 
   const userId = randomUUID();
@@ -291,7 +346,7 @@ router.post("/admin/users", authenticate, requireRole("admin"), asyncRoute(async
     const result = await client.query(
       `INSERT INTO users (id, full_name, phone, email, district, role)
        VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, full_name, phone, email, district, role, email_verified_at, created_at`,
+       RETURNING id, full_name, phone, email, district, sector, preferred_language, role, email_verified_at, created_at`,
       [userId, profile.fullName, profile.phone, profile.email, profile.district, role],
     );
     const token = await createActionToken(client, userId, "invitation", 48 * 60);
@@ -324,7 +379,7 @@ router.post("/accept-invitation", emailActionLimiter, asyncRoute(async (request,
       `UPDATE users
        SET password_hash = $1, email_verified_at = NOW(), updated_at = NOW()
        WHERE id = $2 AND password_hash IS NULL AND is_active = TRUE
-       RETURNING id, full_name, phone, email, district, role, email_verified_at, created_at, auth_version`,
+       RETURNING id, full_name, phone, email, district, sector, preferred_language, role, email_verified_at, created_at, auth_version`,
       [passwordHash, action.user_id],
     );
 

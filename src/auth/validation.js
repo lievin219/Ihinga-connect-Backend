@@ -1,7 +1,8 @@
 import { HttpError } from "./errors.js";
 
-export const SELF_SERVICE_ROLES = new Set(["farmer", "customer"]);
-export const STAFF_ROLES = new Set(["government_agent", "government", "admin"]);
+export const SELF_SERVICE_ROLES = new Set(["farmer", "customer", "driver", "input_seller"]);
+export const STAFF_ROLES = new Set(["agronomist", "government_agent", "government", "admin"]);
+export const LANGUAGES = new Set(["rw", "en"]);
 
 function requireObject(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -74,4 +75,58 @@ export function validateRole(value, allowedRoles) {
 
 export function requireObjectBody(value) {
   return requireObject(value);
+}
+
+export function validateLanguage(value) {
+  if (value === undefined) {
+    return "rw";
+  }
+
+  if (typeof value !== "string" || !LANGUAGES.has(value)) {
+    throw new HttpError(400, "preferredLanguage must be one of: rw, en.");
+  }
+
+  return value;
+}
+
+export function validateOptionalSector(value) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  return requireText(value, "sector");
+}
+
+export function requirePrivacyConsent(value) {
+  if (value !== true) {
+    throw new HttpError(400, "acceptPrivacyPolicy must be true to create an account.");
+  }
+}
+
+export function validateProfileUpdate(value) {
+  const body = requireObject(value);
+  const allowed = ["fullName", "district", "sector", "preferredLanguage"];
+  const unknown = Object.keys(body).filter((key) => !allowed.includes(key));
+  if (unknown.length > 0) {
+    throw new HttpError(400, `Unsupported profile field: ${unknown[0]}.`);
+  }
+
+  const updates = {};
+  if (Object.hasOwn(body, "fullName")) {
+    updates.fullName = requireText(body.fullName, "fullName", { min: 2 });
+  }
+  if (Object.hasOwn(body, "district")) {
+    updates.district = requireText(body.district, "district");
+  }
+  if (Object.hasOwn(body, "sector")) {
+    updates.sector = validateOptionalSector(body.sector);
+  }
+  if (Object.hasOwn(body, "preferredLanguage")) {
+    updates.preferredLanguage = validateLanguage(body.preferredLanguage);
+  }
+  if (Object.keys(updates).length === 0) {
+    throw new HttpError(400, "At least one supported profile field is required.");
+  }
+
+  return updates;
 }
