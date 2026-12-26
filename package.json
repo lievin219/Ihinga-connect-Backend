@@ -10,7 +10,8 @@
     "auth:create-admin": "node src/create-admin.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "jobs:sms": "node src/jobs/flush-sms.js",
-    "jobs:payments": "node src/jobs/reconcile-payments.js"
+    "jobs:payments": "node src/jobs/reconcile-payments.js",
+    "jobs:orders": "node src/jobs/expire-orders.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

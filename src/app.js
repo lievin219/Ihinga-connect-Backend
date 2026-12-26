@@ -4,6 +4,8 @@ import cropsRouter from "./crops/routes.js";
 import notificationsRouter from "./notifications/routes.js";
 import marketRouter from "./market/routes.js";
 import paymentsRouter from "./payments/routes.js";
+import groupOrdersRouter from "./orders/routes.js";
+import hubsRouter from "./orders/hubs.js";
 import { pool } from "./db.js";
 import { cors } from "./lib/cors.js";
 
@@ -18,6 +20,8 @@ app.use("/api/crops", cropsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/market", marketRouter);
 app.use("/api/payments", paymentsRouter);
+app.use("/api/group-orders", groupOrdersRouter);
+app.use("/api/hubs", hubsRouter);
 
 app.get("/api/health", (request, response) => {
   response.json({ status: "ok" });
@@ -63,6 +67,10 @@ app.use((error, request, response, next) => {
       ? "An account with those details already exists."
       : "A record with those details already exists.";
     return response.status(409).json({ error: message });
+  }
+
+  if (error.code === "23503") {
+    return response.status(409).json({ error: "This record is linked to other records and cannot be changed that way." });
   }
 
   if (Number.isInteger(error.statusCode)) {
