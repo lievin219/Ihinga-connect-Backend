@@ -2,9 +2,12 @@ import express from "express";
 import authRouter from "./auth/routes.js";
 import cropsRouter from "./crops/routes.js";
 import { pool } from "./db.js";
+import { cors } from "./lib/cors.js";
 
 const app = express();
 
+app.disable("x-powered-by");
+app.use(cors);
 app.use(express.json({ limit: "10kb" }));
 
 app.use("/api/auth", authRouter);
@@ -12,6 +15,17 @@ app.use("/api/crops", cropsRouter);
 
 app.get("/api/health", (request, response) => {
   response.json({ status: "ok" });
+});
+
+app.get("/api/districts", async (request, response, next) => {
+  try {
+    const result = await pool.query(
+      "SELECT name, province FROM districts ORDER BY province, name",
+    );
+    response.json({ items: result.rows });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.get("/api/health/ready", async (request, response) => {
@@ -39,7 +53,10 @@ app.use((error, request, response, next) => {
   }
 
   if (error.code === "23505") {
-    return response.status(409).json({ error: "An account with those details already exists." });
+    const message = error.table === "users"
+      ? "An account with those details already exists."
+      : "A record with those details already exists.";
+    return response.status(409).json({ error: message });
   }
 
   if (Number.isInteger(error.statusCode)) {

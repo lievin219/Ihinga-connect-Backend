@@ -35,9 +35,9 @@ export async function authenticate(request, response, next) {
   }
 }
 
-export function requireRole(role) {
+export function requireRole(...roles) {
   return (request, response, next) => {
-    if (request.authUser?.role !== role) {
+    if (!roles.includes(request.authUser?.role)) {
       return next(new HttpError(403, "You do not have permission to perform this action."));
     }
 
