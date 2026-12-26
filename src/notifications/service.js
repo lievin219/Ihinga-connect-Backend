@@ -12,7 +12,8 @@ const MAX_SMS_ATTEMPTS = 3;
  *
  * @param db a pg client or pool
  * @param {Array<{userId: string, type: string, params?: object, data?: object, sms?: boolean}>} items
- *   `type` is a message key prefix: `${type}.title` and `${type}.body` must exist in the catalogue.
+ *   `type` is a message key prefix: `${type}.title` and `${type}.body` must exist in the catalogue,
+ *   unless `localized` gives ready-made text per language: { rw: { title, body }, en: { title, body } }.
  */
 export async function notify(db, items) {
   const list = Array.isArray(items) ? items : [items];
@@ -32,6 +33,7 @@ export async function notify(db, items) {
     }
 
     const language = languages.get(item.userId);
+    const localized = item.localized?.[language] ?? item.localized?.en;
     await db.query(
       `INSERT INTO notifications (id, user_id, type, title, body, data, sms_status)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -39,8 +41,8 @@ export async function notify(db, items) {
         randomUUID(),
         item.userId,
         item.type,
-        t(language, `${item.type}.title`, item.params),
-        t(language, `${item.type}.body`, item.params),
+        localized ? localized.title : t(language, `${item.type}.title`, item.params),
+        localized ? localized.body : t(language, `${item.type}.body`, item.params),
         JSON.stringify(item.data ?? {}),
         item.sms ? "queued" : "not_requested",
       ],
