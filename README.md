@@ -194,6 +194,25 @@ All endpoints need a bearer token.
 - `GET /api/trust/disputes` (admin) lists disputes. Optional `status`.
 - `POST /api/trust/disputes/:disputeId/review` (admin) sets `status` (`under_review`, `resolved`, `rejected`) with optional `note`. When resolving, an optional `refund: { userId, amountRwf }` pays a buyer of the order up to what they paid. Because escrow may already be released, dispute refunds are paid from platform funds (payout purpose `dispute`).
 
+## Cooperatives and group messages API
+
+All endpoints need a bearer token.
+
+- `GET /api/cooperatives` lists cooperatives (verified first). Optional `district`, `search`. `GET /api/cooperatives/mine` lists the user's cooperatives with their role and status.
+- `POST /api/cooperatives` (farmer) creates a cooperative: `name`, optional `district`, `registrationNumber`, `description`. The creator becomes its manager.
+- `GET /api/cooperatives/:cooperativeId`; `PATCH` (manager) updates `name`, `registrationNumber`, `description`; `POST /:cooperativeId/verify` (admin) with `isVerified`.
+- `POST /:cooperativeId/join` (farmer) asks to join; `POST /:cooperativeId/leave` leaves (the last manager must name another manager first).
+- `GET /:cooperativeId/members` (members; managers also see pending requests and phone numbers).
+- `POST /:cooperativeId/members/:userId` (manager) with `action`: `approve`, `remove`, or `set_role` with `role` (`manager`, `member`).
+- `POST /:cooperativeId/listings` (manager) creates a shared sale listing that combines members' harvests: crop listing fields (`cropName`, `unit`, `unitWeightKg` unless the unit is kg, `pricePerUnitRwf`, optional `qualityGrade`, `availableFrom`, `district`, `description`, `isPerishable`) plus `contributions: [{ farmerId, quantity }]` from active members. The listing quantity is the sum. Buyers order it like any listing; on delivery the sale proceeds are paid to the contributors in proportion to their contributed quantity.
+- `GET /:cooperativeId/listings` (members) lists shared listings with contributions.
+- `GET /:cooperativeId/dashboard` (manager, admin) shows members by status, listings, orders by status, sales delivered and earnings per member.
+
+Group messages form automatically around each group order (farmer, buyers and driver), input group order (seller and members) and cooperative (active members):
+
+- `GET /api/messages/:contextType/:contextId` lists messages, newest first. `contextType` is `group_order`, `input_group_order` or `cooperative`.
+- `POST /api/messages/:contextType/:contextId` with `body` (up to 1000 characters) posts a message.
+
 ## Payments API (mobile money escrow)
 
 Buyers pay through mobile money. Money is held in escrow (recorded in `payments`) and only paid out (recorded in `payouts`) to the farmer and driver after delivery is confirmed. All amounts are whole Rwandan francs.
