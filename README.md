@@ -222,6 +222,25 @@ One profile follows the farmer through the season. Farmer accounts only.
 
 Seasons follow Rwanda's calendar: A (September to February), B (March to June), C (July to August), labelled by the year they start, so `2026A` runs from September 2026 to February 2027. Confirm this labelling with the Ministry's convention before showing it to farmers.
 
+## USSD and SMS (any phone)
+
+Farmers with basic phones use Ihinga through USSD and SMS. Both endpoints follow Africa's Talking's form-encoded callback format and must be configured with the shared secret: `https://<api>/api/channels/ussd?key=<CHANNEL_CALLBACK_SECRET>`. The secret is required in production.
+
+`POST /api/channels/ussd` receives `phoneNumber` and `text` (all inputs of the session joined by `*`) and replies `CON ...` or `END ...` as plain text. Menus are in Kinyarwanda by default, with English available:
+
+- Unregistered numbers can register as farmers: language, full name, district, and privacy consent. No email or password is needed.
+- Registered farmers: 1 subsidized input prices in their district, 2 sell a harvest (crop, kg, price per kg, days until ready), 3 market prices for a crop, 4 ask an agronomist (answers arrive by SMS), 5 check a product code, 6 view active orders and accept new ones (shows the pickup code once a driver is due), 7 switch language.
+- Other roles are told to use the app or website.
+
+`POST /api/channels/sms` receives incoming SMS (`from`, `text`). Commands (Kinyarwanda or English keyword):
+
+- `BAZA <question>` / `ASK <question>`: a registered farmer asks an agronomist.
+- `IGICIRO <crop>` / `PRICE <crop>`: anyone gets recent market and listing prices.
+- `GENZURA <code>` / `CHECK <code>`: anyone checks a product code.
+- Anything else gets a help message.
+
+Voice (IVR) is not implemented yet.
+
 ## Payments API (mobile money escrow)
 
 Buyers pay through mobile money. Money is held in escrow (recorded in `payments`) and only paid out (recorded in `payouts`) to the farmer and driver after delivery is confirmed. All amounts are whole Rwandan francs.

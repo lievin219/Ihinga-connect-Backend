@@ -15,6 +15,7 @@ import adviceRouter from "./advice/routes.js";
 import cooperativesRouter from "./cooperatives/routes.js";
 import messagesRouter from "./messages/routes.js";
 import farmersRouter from "./farmers/routes.js";
+import channelsRouter from "./channels/routes.js";
 import { pool } from "./db.js";
 import { cors } from "./lib/cors.js";
 
@@ -40,6 +41,7 @@ app.use("/api/advice", adviceRouter);
 app.use("/api/cooperatives", cooperativesRouter);
 app.use("/api/messages", messagesRouter);
 app.use("/api/farmers", farmersRouter);
+app.use("/api/channels", channelsRouter);
 
 app.get("/api/health", (request, response) => {
   response.json({ status: "ok" });
