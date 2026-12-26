@@ -18,7 +18,8 @@ export async function authenticate(request, response, next) {
 
   try {
     const result = await pool.query(
-      `SELECT id, full_name, phone, email, district, role, email_verified_at, created_at, auth_version
+      `SELECT id, full_name, phone, email, district, sector, preferred_language, role,
+              email_verified_at, created_at, auth_version
        FROM users
        WHERE id = $1 AND auth_version = $2 AND is_active = TRUE AND password_hash IS NOT NULL`,
       [token.userId, token.tokenVersion],
