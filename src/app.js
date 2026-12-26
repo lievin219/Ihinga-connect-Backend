@@ -8,6 +8,8 @@ import groupOrdersRouter from "./orders/routes.js";
 import hubsRouter from "./orders/hubs.js";
 import transportRouter from "./transport/routes.js";
 import trustRouter from "./trust/routes.js";
+import inputsRouter from "./inputs/routes.js";
+import inputGroupOrdersRouter from "./inputs/group-orders.js";
 import { pool } from "./db.js";
 import { cors } from "./lib/cors.js";
 
@@ -26,6 +28,8 @@ app.use("/api/group-orders", groupOrdersRouter);
 app.use("/api/hubs", hubsRouter);
 app.use("/api/transport", transportRouter);
 app.use("/api/trust", trustRouter);
+app.use("/api/inputs/group-orders", inputGroupOrdersRouter);
+app.use("/api/inputs", inputsRouter);
 
 app.get("/api/health", (request, response) => {
   response.json({ status: "ok" });

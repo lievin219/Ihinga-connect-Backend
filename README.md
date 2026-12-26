@@ -67,6 +67,34 @@ Quantities support up to three decimal places; asking prices support up to two. 
 - `POST /api/market/requests` lets a buyer (`customer`) post what they want: `cropName`, `quantityKg`, and optional `maxPricePerKgRwf`, `district` (defaults to the buyer's), `neededBy`, `notes`.
 - `DELETE /api/market/requests/:requestId` closes a request.
 
+## Farm inputs API
+
+Helps farmers find affordable seed, fertilizer and pesticides: official subsidized prices, verified sellers nearby, and group orders for bulk prices.
+
+Catalogue and subsidized prices:
+
+- `GET /api/inputs/products` (public) lists active products. Optional `category` (`seed`, `fertilizer`, `pesticide`, `herbicide`, `other`), `crop`, `search`, `limit`, `offset`.
+- `POST /api/inputs/products` and `PATCH /api/inputs/products/:productId` (admin, government) manage products: `name`, `category`, `unit`, optional `crop`, `manufacturer`, `registrationNumber`, `description`, `isActive`.
+- `GET /api/inputs/prices` (public) returns today's subsidized prices. Optional `district`, `productId`, `category`. A district price overrides the national price (`scope` says which applies).
+- `POST /api/inputs/prices` (admin, government, government agents) records a price: `productId`, `season`, `priceRwf`, `validFrom`, optional `district` (omit for national), `validTo`, `source`.
+
+Sellers and offers:
+
+- `GET /api/inputs/sellers` (public) lists approved sellers, nearest first (`proximity`: `same_district`, `same_province`, `elsewhere`). Optional `district`, `productId` (only sellers with that product in stock).
+- `GET /api/inputs/sellers/:userId` (public) returns an approved seller and their offers.
+- `GET|PUT /api/inputs/sellers/me` (input seller) reads or saves the seller profile: `businessName`, `licenseNumber`, optional `district`, `sector`, `address`. Saving sends the profile back to `pending` verification.
+- `GET /api/inputs/sellers/queue` (admin) lists profiles by `status` (default `pending`); `POST /api/inputs/sellers/:userId/review` with `decision` (`approved`, `rejected`, `suspended`) and optional `note`.
+- `GET /api/inputs/offers` (public) lists in-stock offers from approved sellers, cheapest first. Optional `productId`, `district`.
+- `GET /api/inputs/offers/mine` and `PUT /api/inputs/offers` (approved input seller) manage offers: `productId`, `priceRwf`, `stockQuantity`, optional `bulkMinQuantity` with `bulkPriceRwf`, `isActive`.
+
+Group input orders (farmers in the same district pool an order on one offer; payment is made to the seller at collection for now):
+
+- `GET /api/inputs/group-orders` (farmer) lists open orders in the farmer's district (or `district`).
+- `GET /api/inputs/group-orders/mine` (farmer or seller) and `GET /api/inputs/group-orders/:orderId`. Pricing shows how much more quantity is needed to reach the bulk price; members see `amountDueRwf` once confirmed.
+- `POST /api/inputs/group-orders` (farmer) with `offerId`, `quantity`, optional `closesAt`. `POST /:orderId/join` with `quantity`, `POST /:orderId/leave` before confirmation.
+- Seller actions: `POST /:orderId/confirm` (fixes the unit price, using the bulk price if the pooled total reached it, and reserves stock), `POST /:orderId/ready` (members are told by SMS what to bring), `POST /:orderId/members/:memberId/collected` (the order is `fulfilled` once everyone has collected).
+- `POST /:orderId/cancel` with optional `reason`: the seller at any point before fulfilment, or the creator while the order is open. Reserved stock returns to the offer.
+
 ## Group buying API
 
 Buyers in other locations pool their orders on a farmer's listing, choose a delivery hub, and each pay only their share of the goods and the transport. All endpoints need a bearer token.
