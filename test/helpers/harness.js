@@ -25,6 +25,7 @@ export async function setupTestApp() {
   process.env.PAYMENT_PROVIDER = "mock";
   process.env.APP_BASE_URL = "http://localhost:5173";
   process.env.LOG_OUTBOUND = "false";
+  process.env.BACKGROUND_DISPATCH = "false";
 
   const { pool } = await import("../../src/db.js");
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");

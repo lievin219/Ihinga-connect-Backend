@@ -3,6 +3,7 @@ import authRouter from "./auth/routes.js";
 import cropsRouter from "./crops/routes.js";
 import notificationsRouter from "./notifications/routes.js";
 import marketRouter from "./market/routes.js";
+import paymentsRouter from "./payments/routes.js";
 import { pool } from "./db.js";
 import { cors } from "./lib/cors.js";
 
@@ -16,6 +17,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/crops", cropsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/market", marketRouter);
+app.use("/api/payments", paymentsRouter);
 
 app.get("/api/health", (request, response) => {
   response.json({ status: "ok" });
