@@ -241,6 +241,20 @@ Farmers with basic phones use Ihinga through USSD and SMS. Both endpoints follow
 
 Voice (IVR) is not implemented yet.
 
+## Admin dashboard API
+
+All routes need an `admin` token, except `/stats`, which `government` users can also read.
+
+- `GET /api/admin/stats`: anonymised aggregates for government planning. Covers active farmers per district, harvest available by crop, produce delivered in the last 90 days, counterfeit reports by district and the results of product checks.
+- `GET /api/admin/overview`: active users by role, group orders by status, value delivered in the last 30 days and escrow totals (collected, paid out, held). Held money includes retained commission; platform-funded dispute refunds are reported separately. It also returns the work queues: pending drivers and sellers, open disputes and counterfeit reports, escalated questions, draft articles, failed payouts and SMS, and overdue open transport jobs.
+- `GET /api/admin/users?role=&search=&active=`: find accounts by name, phone or email.
+- `PATCH /api/admin/users/:id` with `{ isActive, reason? }`: deactivating an account revokes its tokens immediately. Admins cannot change their own status.
+- `PATCH /api/admin/listings/:id` with `{ isAvailable, note? }`: hide or restore a harvest listing, keeping the moderation note.
+- `GET /api/admin/payments?status=` and `GET /api/admin/payouts?status=`: mobile money ledger.
+- `GET /api/admin/actions`: log of administrator actions.
+
+Approving drivers, sellers, articles and disputes stays in each module's own routes, listed above. Those routes are what the overview's queue counts point to.
+
 ## Payments API (mobile money escrow)
 
 Buyers pay through mobile money. Money is held in escrow (recorded in `payments`) and only paid out (recorded in `payouts`) to the farmer and driver after delivery is confirmed. All amounts are whole Rwandan francs.
