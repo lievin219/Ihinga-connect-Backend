@@ -95,6 +95,19 @@ Group input orders (farmers in the same district pool an order on one offer; pay
 - Seller actions: `POST /:orderId/confirm` (fixes the unit price, using the bulk price if the pooled total reached it, and reserves stock), `POST /:orderId/ready` (members are told by SMS what to bring), `POST /:orderId/members/:memberId/collected` (the order is `fulfilled` once everyone has collected).
 - `POST /:orderId/cancel` with optional `reason`: the seller at any point before fulfilment, or the creator while the order is open. Reserved stock returns to the offer.
 
+## Product verification API (fake seed and chemicals)
+
+- `GET /api/verify/sellers?query=` (public) checks a seller by licence number or business name against the official registry (`officialRegistry`, with `isCurrent`) and Ihinga's own seller profiles (`ihingaSellers`, with `onOfficialRegistry`).
+- `POST /api/verify/registry` (admin, government) imports up to 500 official registry entries per call: `sellers: [{ licenseNumber, businessName, district?, validUntil? }]`, optional `source`. Existing licence numbers are updated.
+- `GET /api/verify/products/:code` (public; logged with the user's district when a token is sent) checks a QR or typed product code. `result` is `genuine`, `recalled`, `expired` or `unknown`, with plain advice. Every check is recorded for aggregate reporting. Limited to 30 checks per minute per client.
+- `POST /api/verify/codes` (admin, government) registers up to 1000 codes for a product batch: `productId`, `batchNumber`, `codes`, optional `expiresOn`. Codes are 6 to 40 letters, digits or dashes, stored upper-case.
+- `POST /api/verify/recalls` (admin, government) recalls a batch: `productId`, `batchNumber`.
+- `POST /api/verify/reports` (signed in) reports a suspected fake: `description` plus at least one of `sellerUserId`, `sellerName`, `productCode`, `productName`; optional `district` (defaults to the reporter's) and `photoUrl` (https). Government staff, and government agents in that district, are notified.
+- `GET /api/verify/reports/mine` lists the user's reports.
+- `GET /api/verify/reports` (admin, government, government agents) lists reports. Optional `status`, `district`. Government agents only see their own district.
+- `PATCH /api/verify/reports/:reportId` (same roles) sets `status` (`investigating`, `confirmed`, `dismissed`) and optional `note`. The reporter is notified.
+- `GET /api/verify/stats?days=30` (same roles) returns code checks by district and result, and reports by district and status.
+
 ## Group buying API
 
 Buyers in other locations pool their orders on a farmer's listing, choose a delivery hub, and each pay only their share of the goods and the transport. All endpoints need a bearer token.
