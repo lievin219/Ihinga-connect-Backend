@@ -36,6 +36,15 @@ export async function authenticate(request, response, next) {
   }
 }
 
+/** Authenticates when a bearer token is sent; continues anonymously otherwise. */
+export function optionalAuthenticate(request, response, next) {
+  if (!request.get("authorization")) {
+    return next();
+  }
+
+  return authenticate(request, response, next);
+}
+
 export function requireRole(...roles) {
   return (request, response, next) => {
     if (!roles.includes(request.authUser?.role)) {
