@@ -28,9 +28,14 @@ export async function setupTestApp() {
   process.env.BACKGROUND_DISPATCH = "false";
 
   const { pool } = await import("../../src/db.js");
-  await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
-  const { runMigrations } = await import("../../src/migrator.js");
-  await runMigrations(pool, { log: () => {} });
+  try {
+    await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+    const { runMigrations } = await import("../../src/migrator.js");
+    await runMigrations(pool, { log: () => {} });
+  } catch (error) {
+    await pool.end();
+    throw error;
+  }
 
   const { default: app } = await import("../../src/app.js");
   const { signAccessToken } = await import("../../src/auth/tokens.js");

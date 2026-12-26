@@ -11,6 +11,7 @@ import trustRouter from "./trust/routes.js";
 import inputsRouter from "./inputs/routes.js";
 import inputGroupOrdersRouter from "./inputs/group-orders.js";
 import verificationRouter from "./verification/routes.js";
+import adviceRouter from "./advice/routes.js";
 import { pool } from "./db.js";
 import { cors } from "./lib/cors.js";
 
@@ -32,6 +33,7 @@ app.use("/api/trust", trustRouter);
 app.use("/api/inputs/group-orders", inputGroupOrdersRouter);
 app.use("/api/inputs", inputsRouter);
 app.use("/api/verify", verificationRouter);
+app.use("/api/advice", adviceRouter);
 
 app.get("/api/health", (request, response) => {
   response.json({ status: "ok" });

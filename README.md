@@ -108,6 +108,32 @@ Group input orders (farmers in the same district pool an order on one offer; pay
 - `PATCH /api/verify/reports/:reportId` (same roles) sets `status` (`investigating`, `confirmed`, `dismissed`) and optional `note`. The reporter is notified.
 - `GET /api/verify/stats?days=30` (same roles) returns code checks by district and result, and reports by district and status.
 
+## Farming advice API
+
+Agronomist-reviewed advice, questions answered by text, and crop-calendar tips timed to what the farmer planted.
+
+Articles (only published, reviewed articles are shown to farmers):
+
+- `GET /api/advice/articles` (public) lists published articles. Optional `topic` (`planting`, `fertilizer`, `pests`, `disease`, `harvest`, `storage`, `marketing`, `other`), `crop`, `language`, `search`, `limit`, `offset`. `GET /api/advice/articles/:articleId` returns one.
+- `GET /api/advice/articles/drafts`, `POST /api/advice/articles` and `PATCH /api/advice/articles/:articleId` (agronomist, admin) manage drafts: `title`, `body`, `topic`, optional `crop`, `language` (default `rw`), `keywords`. Changing a published article's content sends it back to draft for review.
+- `POST /api/advice/articles/:articleId/publish` (agronomist, admin) reviews and publishes. An agronomist cannot publish their own article.
+
+Questions:
+
+- `POST /api/advice/questions` (farmer) with `body` and optional `cropName`. If published articles match confidently (full-text rank of at least `ADVICE_MATCH_THRESHOLD`, default 0.3), they are returned as `suggestedArticles` and the question is `suggested`; otherwise it is `escalated` to agronomists and to government agents in the farmer's district.
+- `POST /api/advice/questions/:questionId/feedback` (farmer) with `resolved: true|false`. `false` escalates the question to a person.
+- `GET /api/advice/questions/mine`; `GET /api/advice/questions/:questionId` returns the question, answers and suggested articles to the farmer and advisers.
+- `GET /api/advice/questions/queue` (agronomist, government agent for their district, admin) lists escalated questions, oldest first.
+- `POST /api/advice/questions/:questionId/answers` (agronomist, government agent) answers; the farmer receives the answer by SMS.
+
+Plantings and timed tips:
+
+- `GET /api/advice/plantings/mine`, `POST /api/advice/plantings` (farmer: `cropName`, `plantedOn`, optional `areaHectares`, `district`, `inputsUsed`, `notes`; returns `upcomingTips`), `PATCH /api/advice/plantings/:plantingId` (`status` `growing`/`harvested`/`failed`, `harvestedOn`, `harvestQuantityKg`, `notes`).
+- `GET /api/advice/tips`, `POST /api/advice/tips` (`cropName`, `daysAfterPlanting`, `messageRw`, `messageEn`, at most 300 characters each) and `PATCH /api/advice/tips/:tipId` (`isActive`) for agronomists and admins.
+- Run `npm run jobs:tips` once a day. Each tip is sent once per planting, by SMS in the farmer's language, on its day or up to three days late.
+
+Voice questions are not supported yet; they need a telecom IVR partner.
+
 ## Group buying API
 
 Buyers in other locations pool their orders on a farmer's listing, choose a delivery hub, and each pay only their share of the goods and the transport. All endpoints need a bearer token.
