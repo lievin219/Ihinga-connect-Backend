@@ -67,6 +67,21 @@ Quantities support up to three decimal places; asking prices support up to two. 
 - `POST /api/market/requests` lets a buyer (`customer`) post what they want: `cropName`, `quantityKg`, and optional `maxPricePerKgRwf`, `district` (defaults to the buyer's), `neededBy`, `notes`.
 - `DELETE /api/market/requests/:requestId` closes a request.
 
+## Payments API (mobile money escrow)
+
+Buyers pay through mobile money. Money is held in escrow (recorded in `payments`) and only paid out (recorded in `payouts`) to the farmer and driver after delivery is confirmed. All amounts are whole Rwandan francs.
+
+- `GET /api/payments/mine` lists the signed-in user's payments.
+- `GET /api/payments/payouts/mine` lists payouts received by the signed-in user (sale proceeds, transport fees, refunds).
+- `GET /api/payments/:paymentId` returns one of the user's payments, re-checking its status with the provider if it is still pending.
+- `POST /api/payments/:paymentId/simulate` with `{ "outcome": "succeeded" | "failed" }` settles a payment as if the payer answered the phone prompt. Only available with `PAYMENT_PROVIDER=mock` outside production.
+- `POST /api/payments/payouts/:payoutId/retry` (admin) re-queues a payout that failed after five attempts.
+- `POST|PUT /api/payments/callbacks/mtn` receives MTN MoMo callbacks. The callback body is not trusted; the payment status is always re-read from MTN.
+
+Providers: `PAYMENT_PROVIDER=mock` (development) or `mtn_momo` (see the `MOMO_*` settings in `.env.example`). The MTN adapter follows the MTN MoMo developer API but has not been run against a live account; test it in the MTN sandbox before launch. Run `npm run jobs:payments` every minute to re-check pending collections and send pending payouts.
+
+Fees: `MARKETPLACE_COMMISSION_PERCENT` (taken from farmer proceeds) and `TRANSPORT_FEE_PERCENT` (taken from driver fees) default to 0.
+
 ## Notifications API
 
 Every signed-in user has an in-app notification inbox. Messages are written in the user's `preferredLanguage`; some are also sent by SMS.

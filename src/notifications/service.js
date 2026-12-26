@@ -101,6 +101,10 @@ export async function flushSmsQueue({ batchSize = 50 } = {}) {
 
 /** Fire-and-forget flush after a request commits. Failures stay queued for the job runner. */
 export function scheduleSmsFlush() {
+  if (process.env.BACKGROUND_DISPATCH === "false") {
+    return;
+  }
+
   setImmediate(() => {
     flushSmsQueue().catch((error) => {
       console.error("SMS queue flush failed:", error.message);
