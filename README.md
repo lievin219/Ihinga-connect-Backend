@@ -51,6 +51,15 @@ Crop listings can be browsed without signing in. Contact details require a valid
 
 Quantities support up to three decimal places; asking prices support up to two. The unit is farmer-defined (for example `kg`, `bag`, or `crate`). Decimal values are returned as strings to preserve precision.
 
+## Reference data
+
+- `GET /api/districts` lists Rwanda's 30 districts with their province. District inputs elsewhere in the API are matched case-insensitively against this list. The stored centre coordinates are approximate and are only used to estimate transport distances.
+
+## Development settings
+
+- `CORS_ORIGINS` is a comma-separated list of browser origins allowed to call the API. It defaults to `APP_BASE_URL`.
+- `EMAIL_TRANSPORT=log` prints verification, reset and invitation links to the console instead of sending email. It is refused when `NODE_ENV=production`.
+
 ## Health endpoints
 
 - `GET /api/health` checks that the API process is responding.
@@ -58,4 +67,9 @@ Quantities support up to three decimal places; asking prices support up to two. 
 
 ## Tests
 
-Run the validation tests with `npm test`.
+Run all tests with `npm test`. Unit tests always run. Integration tests run only when `TEST_DATABASE_URL` points to a disposable PostgreSQL database whose name contains `test` (for example `ihinga_test`); that database's `public` schema is dropped and rebuilt on every run.
+
+```sh
+createdb ihinga_test
+TEST_DATABASE_URL=postgresql://postgres:your_password@localhost:5432/ihinga_test npm test
+```

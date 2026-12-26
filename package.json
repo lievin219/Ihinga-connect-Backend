@@ -8,7 +8,7 @@
     "dev": "nodemon src/server.js",
     "db:migrate": "node src/migrate.js",
     "auth:create-admin": "node src/create-admin.js",
-    "test": "node --test"
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\""
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

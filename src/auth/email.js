@@ -1,7 +1,38 @@
 import nodemailer from "nodemailer";
 import { HttpError } from "./errors.js";
 
+function useLogTransport() {
+  if (process.env.EMAIL_TRANSPORT !== "log") {
+    return false;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new HttpError(503, "EMAIL_TRANSPORT=log is not allowed in production.");
+  }
+
+  return true;
+}
+
+function getBaseUrl() {
+  let baseUrl;
+  try {
+    baseUrl = new URL(process.env.APP_BASE_URL);
+  } catch {
+    throw new HttpError(503, "APP_BASE_URL must be a valid HTTP or HTTPS URL.");
+  }
+
+  if (!["http:", "https:"].includes(baseUrl.protocol)) {
+    throw new HttpError(503, "APP_BASE_URL must be a valid HTTP or HTTPS URL.");
+  }
+
+  return baseUrl;
+}
+
 function getEmailConfig() {
+  if (useLogTransport()) {
+    return { log: true, baseUrl: getBaseUrl() };
+  }
+
   const required = ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_FROM", "APP_BASE_URL"];
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length > 0) {
@@ -17,16 +48,7 @@ function getEmailConfig() {
     throw new HttpError(503, "SMTP_SECURE must be true or false.");
   }
 
-  let baseUrl;
-  try {
-    baseUrl = new URL(process.env.APP_BASE_URL);
-  } catch {
-    throw new HttpError(503, "APP_BASE_URL must be a valid HTTP or HTTPS URL.");
-  }
-
-  if (!["http:", "https:"].includes(baseUrl.protocol)) {
-    throw new HttpError(503, "APP_BASE_URL must be a valid HTTP or HTTPS URL.");
-  }
+  const baseUrl = getBaseUrl();
 
   return {
     host: process.env.SMTP_HOST,
@@ -47,6 +69,11 @@ export async function sendAuthEmail({ to, subject, message, path, token }) {
   const config = getEmailConfig();
   const link = new URL(path, config.baseUrl);
   link.searchParams.set("token", token);
+
+  if (config.log) {
+    console.log(`[email:log] to=${to} subject="${subject}" link=${link.toString()}`);
+    return;
+  }
 
   const transporter = nodemailer.createTransport({
     host: config.host,
