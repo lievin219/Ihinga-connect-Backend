@@ -52,6 +52,18 @@ Crop listings can be browsed without signing in. Contact details require a valid
 
 Quantities support up to three decimal places; asking prices support up to two. The unit is farmer-defined (for example `kg`, `bag`, or `crate`). Decimal values are returned as strings to preserve precision.
 
+## Notifications API
+
+Every signed-in user has an in-app notification inbox. Messages are written in the user's `preferredLanguage`; some are also sent by SMS.
+
+- `GET /api/notifications` lists notifications, newest first. Optional `unread=true`, `limit`, `offset`. The response includes `unreadCount`.
+- `POST /api/notifications/:notificationId/read` marks one notification read.
+- `POST /api/notifications/read-all` marks all notifications read.
+
+SMS are queued in the same database transaction as the change they describe and sent after it commits. Failed sends are retried up to three times; run `npm run jobs:sms` on a schedule (for example every minute) to retry them. Set `SMS_PROVIDER=log` in development to print SMS to the console, or `SMS_PROVIDER=africastalking` with `AT_USERNAME`, `AT_API_KEY` and optionally `AT_SENDER_ID` to send real messages.
+
+Message texts live in `src/lib/i18n.js`. The Kinyarwanda texts are first drafts and need review by a Kinyarwanda content specialist.
+
 ## Reference data
 
 - `GET /api/districts` lists Rwanda's 30 districts with their province. District inputs elsewhere in the API are matched case-insensitively against this list. The stored centre coordinates are approximate and are only used to estimate transport distances.
