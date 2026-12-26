@@ -213,6 +213,15 @@ Group messages form automatically around each group order (farmer, buyers and dr
 - `GET /api/messages/:contextType/:contextId` lists messages, newest first. `contextType` is `group_order`, `input_group_order` or `cooperative`.
 - `POST /api/messages/:contextType/:contextId` with `body` (up to 1000 characters) posts a message.
 
+## Farmer profile API
+
+One profile follows the farmer through the season. Farmer accounts only.
+
+- `GET /api/farmers/me/timeline` returns everything the farmer did, oldest first: `planted`, `harvested`, `bought_input`, `asked_question`, `listed_harvest`, `delivered_sale` and `got_paid` events. Optional `season` (for example `2026A`).
+- `GET /api/farmers/me/summary` returns per-season totals (plantings, hectares, harvest, input spending, sales income, questions) with `salesChangeRwf` against the previous season, `whatWorked` (best yield per hectare for each crop and the season it happened), and `alerts` (confirmed fake products in the farmer's district in the last 60 days, and recalled products the farmer checked).
+
+Seasons follow Rwanda's calendar: A (September to February), B (March to June), C (July to August), labelled by the year they start, so `2026A` runs from September 2026 to February 2027. Confirm this labelling with the Ministry's convention before showing it to farmers.
+
 ## Payments API (mobile money escrow)
 
 Buyers pay through mobile money. Money is held in escrow (recorded in `payments`) and only paid out (recorded in `payouts`) to the farmer and driver after delivery is confirmed. All amounts are whole Rwandan francs.
