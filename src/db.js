@@ -1,7 +1,11 @@
 import "dotenv/config";
 import pg from "pg";
 
-const { Pool } = pg;
+const { Pool, types } = pg;
+
+// Return DATE columns as "YYYY-MM-DD" strings instead of local-midnight Date objects,
+// which shift to the previous day when serialized from a timezone east of UTC (like Kigali).
+types.setTypeParser(1082, (value) => value);
 
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,

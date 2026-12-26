@@ -1,0 +1,36 @@
+import { registerMessages } from "../lib/i18n.js";
+
+registerMessages({
+  en: {
+    "transport.job_available.title": "New load near you",
+    "transport.job_available.body": "{weight} kg of {crop} from {from} to {to} on {date}. Fee {fee} RWF.",
+    "transport.assigned.title": "Driver assigned",
+    "transport.assigned.body": "{driver} ({plate}) will collect the {crop}.",
+    "transport.unassigned.title": "Driver withdrew",
+    "transport.unassigned.body": "The driver for the {crop} withdrew. We are finding another driver.",
+    "transport.picked_up.title": "Order on the way",
+    "transport.picked_up.body": "The {crop} was picked up and is on the way to {hub}.",
+    "transport.delivered.title": "Order delivered",
+    "transport.delivered.body": "The {crop} was delivered to {hub}. Payments have been released.",
+    "transport.cancelled.title": "Transport job cancelled",
+    "transport.cancelled.body": "The transport job for the {crop} was cancelled.",
+    "driver.reviewed.title": "Driver verification: {status}",
+    "driver.reviewed.body": "Your driver profile is now {status}. {note}",
+  },
+  rw: {
+    "transport.job_available.title": "Hari umutwaro hafi yawe",
+    "transport.job_available.body": "Kg {weight} za {crop} kuva {from} kugera {to} ku wa {date}. Igiciro {fee} RWF.",
+    "transport.assigned.title": "Umushoferi yabonetse",
+    "transport.assigned.body": "{driver} ({plate}) azatwara {crop}.",
+    "transport.unassigned.title": "Umushoferi yikuyemo",
+    "transport.unassigned.body": "Umushoferi wari gutwara {crop} yikuyemo. Turashaka undi.",
+    "transport.picked_up.title": "Itumiza riri mu nzira",
+    "transport.picked_up.body": "{crop} zapakiwe kandi ziri mu nzira zijya {hub}.",
+    "transport.delivered.title": "Itumiza ryagejejwe",
+    "transport.delivered.body": "{crop} zagejejwe kuri {hub}. Amafaranga yarekuwe.",
+    "transport.cancelled.title": "Akazi ko gutwara kahagaritswe",
+    "transport.cancelled.body": "Akazi ko gutwara {crop} kahagaritswe.",
+    "driver.reviewed.title": "Igenzura ry'umushoferi: {status}",
+    "driver.reviewed.body": "Umwirondoro wawe w'umushoferi ubu ni {status}. {note}",
+  },
+});

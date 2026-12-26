@@ -5,6 +5,8 @@ import { pool, withTransaction } from "../db.js";
 import { flushSmsQueue } from "../notifications/service.js";
 import { processPendingPayouts } from "../payments/service.js";
 import { cancelGroupOrder, lockOrder } from "../orders/service.js";
+// Registers the hook that cancels the transport job of an expired order.
+import "../transport/service.js";
 
 try {
   const overdue = await pool.query(
