@@ -87,6 +87,33 @@ Order status flow: `open` → `awaiting_payment` → `ready_for_pickup` → `in_
 
 Run `npm run jobs:orders` every few minutes to cancel (and refund) orders whose payment deadline passed. Transport rates come from `TRANSPORT_BASE_FEE_RWF`, `TRANSPORT_RATE_PER_KM_RWF` and `TRANSPORT_RATE_PER_TONNE_KM_RWF`; the defaults are placeholders until driver research gives real costs.
 
+## Transport API
+
+Registered, verified drivers carry paid group orders from the farm to the delivery hub. When every buyer has paid, the order becomes a transport job and approved drivers in the same province with enough capacity are alerted by SMS. All endpoints need a bearer token.
+
+Job status flow: `open` → `assigned` → `picked_up` → `delivered`, or `cancelled` if the order is cancelled before pickup.
+
+Driver profiles:
+
+- `GET /api/transport/drivers/me` (driver) returns the driver's profile.
+- `PUT /api/transport/drivers/me` (driver) creates or replaces the profile: `nationalId`, `licenseNumber`, `licenseExpiresOn`, `vehiclePlate`, `vehicleType` (`motorcycle`, `pickup`, `van`, `truck`), `capacityKg`, `insurancePolicyNumber`, `insuranceExpiresOn`, and optional `isCovered`, `isRefrigerated`, `transportPermitNumber`, `homeDistrict`. Licence and insurance must not be expired. Any change sends the profile back to `pending` verification.
+- `GET /api/transport/drivers` (admin) lists profiles. Optional `status` (`pending`, `approved`, `rejected`, `suspended`).
+- `POST /api/transport/drivers/:userId/review` (admin) with `decision` (`approved`, `rejected`, `suspended`) and optional `note`. The driver is notified.
+
+Jobs (drivers must be approved with valid licence and insurance):
+
+- `GET /api/transport/jobs` lists open jobs that fit the driver's vehicle. Optional `district` (pickup), `hubDistrict`, `date`, `limit`, `offset`. Farmer contact details are hidden until a driver is assigned.
+- `GET /api/transport/jobs/suggestions` lists open jobs that can share a trip with the driver's assigned jobs: same date, same pickup or destination district, and within the vehicle's remaining capacity.
+- `GET /api/transport/jobs/mine` lists the driver's jobs, active ones first.
+- `GET /api/transport/jobs/:jobId` returns a job to its driver, its farmer, admins, or (while open) any driver.
+- `GET /api/transport/orders/:orderId` returns the transport job of a group order to its farmer, buyers, driver and admins. The farmer sees the `pickupCode`; buyers see the driver's name, phone and plate once assigned.
+- `POST /api/transport/jobs/:jobId/accept` takes an open job. Perishable loads need a covered or refrigerated vehicle. The load must fit the vehicle's capacity alongside the driver's other jobs that day.
+- `POST /api/transport/jobs/:jobId/release` withdraws from an assigned job before pickup; it reopens for other drivers.
+- `POST /api/transport/jobs/:jobId/pickup` with the farmer's `code` (and optional `photoUrl`, https) confirms pickup; the order becomes `in_transit` and buyers are notified.
+- `POST /api/transport/jobs/:jobId/deliver` with a buyer's delivery `code` (and optional `photoUrl`) confirms delivery. Escrow is released: the farmer receives the goods total minus `MARKETPLACE_COMMISSION_PERCENT` and the driver the transport cost minus `TRANSPORT_FEE_PERCENT`. Platform fees stay in escrow as revenue.
+
+Each code allows five wrong attempts; after that the job is locked (`423`) until support helps. Document photos are referenced by URL only; file upload is not part of the API yet.
+
 ## Payments API (mobile money escrow)
 
 Buyers pay through mobile money. Money is held in escrow (recorded in `payments`) and only paid out (recorded in `payouts`) to the farmer and driver after delivery is confirmed. All amounts are whole Rwandan francs.
