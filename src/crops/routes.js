@@ -4,7 +4,10 @@ import { pool } from "../db.js";
 import { asyncRoute } from "../http.js";
 import { authenticate, requireRole } from "../auth/middleware.js";
 import { HttpError } from "../auth/errors.js";
+import { resolveDistrict } from "../lib/districts.js";
+import { notify, scheduleSmsFlush } from "../notifications/service.js";
 import {
+  isKilogramUnit,
   validateCropCreate,
   validateCropId,
   validateCropListQuery,
@@ -13,15 +16,26 @@ import {
 
 const router = Router();
 
-function cropListing(row) {
+export function cropListing(row) {
   return {
     id: row.id,
     cropName: row.crop_name,
     quantityAvailable: row.quantity_available,
     unit: row.unit,
+    unitWeightKg: row.unit_weight_kg,
     pricePerUnitRwf: row.price_per_unit_rwf,
+    qualityGrade: row.quality_grade,
+    availableFrom: row.available_from,
     isAvailable: row.is_available,
+    isPerishable: row.is_perishable,
+    description: row.description,
+    location: {
+      district: row.district,
+      province: row.province,
+      sector: row.sector,
+    },
     farmer: {
+      id: row.farmer_id,
       fullName: row.farmer_name,
       district: row.farmer_district,
     },
@@ -30,37 +44,67 @@ function cropListing(row) {
   };
 }
 
-const publicListingColumns = `
-  c.id, c.crop_name, c.quantity_available, c.unit, c.price_per_unit_rwf,
-  c.is_available, c.created_at, c.updated_at,
+export const publicListingColumns = `
+  c.id, c.farmer_id, c.crop_name, c.quantity_available, c.unit, c.unit_weight_kg, c.price_per_unit_rwf,
+  c.quality_grade, TO_CHAR(c.available_from, 'YYYY-MM-DD') AS available_from,
+  c.is_available, c.is_perishable, c.description, c.district, d.province, c.sector,
+  c.created_at, c.updated_at,
   u.full_name AS farmer_name, u.district AS farmer_district
 `;
 
-const publicListingJoins = `
+export const publicListingJoins = `
   JOIN users u ON u.id = c.farmer_id AND u.is_active = TRUE
+  LEFT JOIN districts d ON d.name = c.district
 `;
 
+async function loadListing(cropId) {
+  const listing = await pool.query(
+    `SELECT ${publicListingColumns}
+     FROM crop_listings c
+     ${publicListingJoins}
+     WHERE c.id = $1`,
+    [cropId],
+  );
+  return cropListing(listing.rows[0]);
+}
+
 router.get("/", asyncRoute(async (request, response) => {
-  const { limit, offset, search, district } = validateCropListQuery(request.query);
+  const filters = validateCropListQuery(request.query);
   const conditions = ["c.is_available = TRUE"];
   const values = [];
+  const add = (value, condition) => {
+    values.push(value);
+    conditions.push(condition.replace("?", `$${values.length}`));
+  };
 
-  if (search) {
-    values.push(`%${search}%`);
-    conditions.push(`c.crop_name ILIKE $${values.length}`);
+  if (filters.search) {
+    add(`%${filters.search}%`, "c.crop_name ILIKE ?");
   }
-  if (district) {
-    values.push(district);
-    conditions.push(`u.district ILIKE $${values.length}`);
+  if (filters.district) {
+    add(filters.district, "COALESCE(c.district, u.district) ILIKE ?");
+  }
+  if (filters.province) {
+    add(filters.province, "d.province ILIKE ?");
+  }
+  if (filters.availableBy) {
+    add(filters.availableBy, "c.available_from <= ?::date");
+  }
+  if (filters.minQuantity) {
+    add(filters.minQuantity, "c.quantity_available >= ?::numeric");
+  }
+  if (filters.maxPrice) {
+    add(filters.maxPrice, "c.price_per_unit_rwf <= ?::numeric");
+  }
+  if (filters.qualityGrade) {
+    add(filters.qualityGrade, "c.quality_grade = ?");
   }
 
-  const whereClause = conditions.join(" AND ");
-  values.push(limit, offset);
+  values.push(filters.limit, filters.offset);
   const result = await pool.query(
     `SELECT ${publicListingColumns}
      FROM crop_listings c
      ${publicListingJoins}
-     WHERE ${whereClause}
+     WHERE ${conditions.join(" AND ")}
      ORDER BY c.created_at DESC, c.id
      LIMIT $${values.length - 1} OFFSET $${values.length}`,
     values,
@@ -68,7 +112,7 @@ router.get("/", asyncRoute(async (request, response) => {
 
   response.json({
     items: result.rows.map(cropListing),
-    pagination: { limit, offset },
+    pagination: { limit: filters.limit, offset: filters.offset },
   });
 }));
 
@@ -87,30 +131,79 @@ router.get("/mine", authenticate, requireRole("farmer"), asyncRoute(async (reque
 
 router.post("/", authenticate, requireRole("farmer"), asyncRoute(async (request, response) => {
   const crop = validateCropCreate(request.body);
-  const result = await pool.query(
-    `INSERT INTO crop_listings (id, farmer_id, crop_name, quantity_available, unit, price_per_unit_rwf)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, crop_name, quantity_available, unit, price_per_unit_rwf, is_available, created_at, updated_at`,
+  let district;
+  if (crop.district) {
+    district = await resolveDistrict(pool, crop.district);
+  } else {
+    try {
+      district = await resolveDistrict(pool, request.authUser.district);
+    } catch {
+      throw new HttpError(400, "district is required because your profile district is not a known district.");
+    }
+  }
+
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO crop_listings (
+       id, farmer_id, crop_name, quantity_available, unit, price_per_unit_rwf,
+       unit_weight_kg, quality_grade, available_from, district, sector, description, is_perishable
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::date, CURRENT_DATE), $10, $11, $12, $13)`,
     [
-      randomUUID(),
+      id,
       request.authUser.id,
       crop.cropName,
       crop.quantityAvailable,
       crop.unit,
       crop.pricePerUnitRwf,
+      crop.unitWeightKg,
+      crop.qualityGrade,
+      crop.availableFrom,
+      district,
+      crop.sector ?? request.authUser.sector,
+      crop.description,
+      crop.isPerishable,
     ],
   );
 
-  const listing = await pool.query(
-    `SELECT ${publicListingColumns}
-     FROM crop_listings c
-     ${publicListingJoins}
-     WHERE c.id = $1`,
-    [result.rows[0].id],
-  );
-
-  response.status(201).json({ listing: cropListing(listing.rows[0]) });
+  const listing = await loadListing(id);
+  await notifyMatchingBuyers(listing);
+  response.status(201).json({ listing });
 }));
+
+// Tells buyers with an open request for the same crop in the same province about a new listing.
+async function notifyMatchingBuyers(listing) {
+  const buyers = await pool.query(
+    `SELECT DISTINCT r.buyer_id
+     FROM produce_requests r
+     JOIN districts rd ON rd.name = r.district
+     JOIN districts ld ON ld.name = $2
+     WHERE r.is_open = TRUE
+       AND LOWER(r.crop_name) = LOWER($1)
+       AND rd.province = ld.province
+       AND (r.needed_by IS NULL OR r.needed_by >= CURRENT_DATE)
+     LIMIT 200`,
+    [listing.cropName, listing.location.district],
+  );
+  if (buyers.rowCount === 0) {
+    return;
+  }
+
+  await notify(pool, buyers.rows.map((row) => ({
+    userId: row.buyer_id,
+    type: "market.match",
+    params: {
+      crop: listing.cropName,
+      farmer: listing.farmer.fullName,
+      district: listing.location.district,
+      quantity: listing.quantityAvailable,
+      unit: listing.unit,
+    },
+    data: { listingId: listing.id },
+    sms: true,
+  })));
+  scheduleSmsFlush();
+}
 
 router.get("/:cropId/contact", authenticate, asyncRoute(async (request, response) => {
   const cropId = validateCropId(request.params.cropId);
@@ -155,12 +248,29 @@ router.get("/:cropId", asyncRoute(async (request, response) => {
 router.patch("/:cropId", authenticate, requireRole("farmer"), asyncRoute(async (request, response) => {
   const cropId = validateCropId(request.params.cropId);
   const updates = validateCropUpdate(request.body);
+  if (updates.district) {
+    updates.district = await resolveDistrict(pool, updates.district);
+  }
+  if (updates.unit && isKilogramUnit(updates.unit)) {
+    if (updates.unitWeightKg !== undefined && updates.unitWeightKg !== null && Number(updates.unitWeightKg) !== 1) {
+      throw new HttpError(400, "unitWeightKg must be 1 when the unit is kilograms.");
+    }
+    updates.unitWeightKg = "1";
+  }
+
   const columns = {
     cropName: "crop_name",
     quantityAvailable: "quantity_available",
     unit: "unit",
     pricePerUnitRwf: "price_per_unit_rwf",
     isAvailable: "is_available",
+    unitWeightKg: "unit_weight_kg",
+    qualityGrade: "quality_grade",
+    availableFrom: "available_from",
+    district: "district",
+    sector: "sector",
+    description: "description",
+    isPerishable: "is_perishable",
   };
   const values = [];
   const assignments = Object.entries(updates).map(([field, value]) => {
@@ -181,15 +291,7 @@ router.patch("/:cropId", authenticate, requireRole("farmer"), asyncRoute(async (
     throw new HttpError(404, "Crop listing not found.");
   }
 
-  const listing = await pool.query(
-    `SELECT ${publicListingColumns}
-     FROM crop_listings c
-     ${publicListingJoins}
-     WHERE c.id = $1`,
-    [cropId],
-  );
-
-  response.json({ listing: cropListing(listing.rows[0]) });
+  response.json({ listing: await loadListing(cropId) });
 }));
 
 router.delete("/:cropId", authenticate, requireRole("farmer"), asyncRoute(async (request, response) => {

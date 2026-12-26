@@ -42,15 +42,30 @@ Farmers, customers, drivers and input sellers can self-register. Agronomist, gov
 
 Crop listings can be browsed without signing in. Contact details require a valid bearer access token. Only farmer accounts can create, update, and delete their own listings.
 
-- `GET /api/crops` publicly lists available crops. Optional query parameters: `search`, `district`, `limit` (default 20, maximum 100), and `offset` (default 0).
+- `GET /api/crops` publicly lists available crops. Optional query parameters: `search`, `district`, `province`, `availableBy` (YYYY-MM-DD: harvest ready on or before), `minQuantity`, `maxPrice`, `qualityGrade` (`A`, `B`, `C`), `limit` (default 20, maximum 100), and `offset` (default 0).
 - `GET /api/crops/:cropId` publicly returns an available listing without the farmer's phone number.
 - `GET /api/crops/:cropId/contact` returns the farmer's name, phone, and district to any signed-in user.
 - `GET /api/crops/mine` returns all listings belonging to the signed-in farmer, including unavailable listings.
-- `POST /api/crops` creates a listing. Required JSON fields: `cropName`, `quantityAvailable`, and `unit`. Optional `pricePerUnitRwf` is the asking price in Rwandan francs per unit.
-- `PATCH /api/crops/:cropId` updates one or more of `cropName`, `quantityAvailable`, `unit`, `pricePerUnitRwf`, and `isAvailable`. Send `null` for `pricePerUnitRwf` to remove the asking price.
+- `POST /api/crops` creates a listing (posting an expected harvest). Required JSON fields: `cropName`, `quantityAvailable`, and `unit`. Optional fields:
+  - `pricePerUnitRwf`: asking price in Rwandan francs per unit.
+  - `unitWeightKg`: kilograms per unit (set automatically to 1 when the unit is `kg`). Needed for group buying and transport pricing.
+  - `qualityGrade`: `A`, `B`, or `C`.
+  - `availableFrom`: harvest date (YYYY-MM-DD, default today). A future date lets buyers pre-order before picking.
+  - `district` (defaults to the farmer's district), `sector`, `description`, `isPerishable`.
+  Buyers with an open produce request for the same crop in the same province are notified.
+- `PATCH /api/crops/:cropId` updates any of the fields above plus `isAvailable`. Send `null` for `pricePerUnitRwf` to remove the asking price.
 - `DELETE /api/crops/:cropId` deletes a listing owned by the signed-in farmer.
 
 Quantities support up to three decimal places; asking prices support up to two. The unit is farmer-defined (for example `kg`, `bag`, or `crate`). Decimal values are returned as strings to preserve precision.
+
+## Market API
+
+- `GET /api/market/prices` returns recent market prices. Optional `crop` and `district`. The response has `official` (latest price per crop, district and market recorded in the last 60 days) and `listings` (minimum, average and maximum asking price per kilogram across available listings).
+- `POST /api/market/prices` records an observed market price. Government staff and administrators only. Fields: `cropName`, `district`, `pricePerKgRwf`, `observedOn`, and optional `marketName` and `source`.
+- `GET /api/market/requests` lists open buyer requests (signed-in users). Optional `crop`, `district`, `limit`, `offset`. Buyer phone numbers are not shown.
+- `GET /api/market/requests/mine` lists the signed-in buyer's requests.
+- `POST /api/market/requests` lets a buyer (`customer`) post what they want: `cropName`, `quantityKg`, and optional `maxPricePerKgRwf`, `district` (defaults to the buyer's), `neededBy`, `notes`.
+- `DELETE /api/market/requests/:requestId` closes a request.
 
 ## Notifications API
 
