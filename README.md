@@ -114,6 +114,19 @@ Jobs (drivers must be approved with valid licence and insurance):
 
 Each code allows five wrong attempts; after that the job is locked (`423`) until support helps. Document photos are referenced by URL only; file upload is not part of the API yet.
 
+## Trust and safety API
+
+All endpoints need a bearer token.
+
+- `POST /api/trust/orders/:orderId/ratings` rates another member of a delivered order (farmer, buyer or driver): `rateeId`, `score` (1 to 5), optional `comment`. One rating per person per order.
+- `GET /api/trust/orders/:orderId/ratings` lists an order's ratings (members and admins).
+- `GET /api/trust/users/:userId` returns a user's shared trust record: average ratings by role, orders delivered or cancelled after confirming (as farmer), orders paid or left unpaid (as buyer), deliveries and on-time deliveries (as driver), disputes upheld against them, and recent reviews.
+- `POST /api/trust/orders/:orderId/disputes` lets a member of a confirmed order report a problem: `category` (`quality`, `missing_quantity`, `damage`, `delay`, `loss`, `payment`, `other`), `description`, optional `againstUserId`. Allowed up to 7 days after delivery. Admins are notified.
+- `GET /api/trust/disputes/mine` lists disputes the user opened or that name them.
+- `GET /api/trust/disputes/:disputeId` returns a dispute to its parties and admins.
+- `GET /api/trust/disputes` (admin) lists disputes. Optional `status`.
+- `POST /api/trust/disputes/:disputeId/review` (admin) sets `status` (`under_review`, `resolved`, `rejected`) with optional `note`. When resolving, an optional `refund: { userId, amountRwf }` pays a buyer of the order up to what they paid. Because escrow may already be released, dispute refunds are paid from platform funds (payout purpose `dispute`).
+
 ## Payments API (mobile money escrow)
 
 Buyers pay through mobile money. Money is held in escrow (recorded in `payments`) and only paid out (recorded in `payouts`) to the farmer and driver after delivery is confirmed. All amounts are whole Rwandan francs.
