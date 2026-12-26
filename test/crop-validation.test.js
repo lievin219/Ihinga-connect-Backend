@@ -18,6 +18,13 @@ test("validates crop listing details and optional RWF price", () => {
     quantityAvailable: "125.5",
     unit: "kg",
     pricePerUnitRwf: null,
+    unitWeightKg: "1",
+    qualityGrade: null,
+    availableFrom: null,
+    district: null,
+    sector: null,
+    description: null,
+    isPerishable: false,
   });
 
   assert.deepEqual(validateCropCreate({
@@ -30,7 +37,34 @@ test("validates crop listing details and optional RWF price", () => {
     quantityAvailable: "20.250",
     unit: "bag",
     pricePerUnitRwf: "1500.50",
+    unitWeightKg: null,
+    qualityGrade: null,
+    availableFrom: null,
+    district: null,
+    sector: null,
+    description: null,
+    isPerishable: false,
   });
+
+  const harvest = validateCropCreate({
+    cropName: "Tomatoes",
+    quantityAvailable: 20,
+    unit: "crate",
+    unitWeightKg: 25,
+    qualityGrade: "a",
+    availableFrom: "2026-11-15",
+    isPerishable: true,
+  });
+  assert.equal(harvest.unitWeightKg, "25");
+  assert.equal(harvest.qualityGrade, "A");
+  assert.equal(harvest.availableFrom, "2026-11-15");
+  assert.equal(harvest.isPerishable, true);
+  assert.throws(() => validateCropCreate({
+    cropName: "Maize", quantityAvailable: 5, unit: "kg", unitWeightKg: 50,
+  }), HttpError);
+  assert.throws(() => validateCropCreate({
+    cropName: "Maize", quantityAvailable: 5, unit: "bag", qualityGrade: "Z",
+  }), HttpError);
 });
 
 test("rejects invalid quantities, units, and asking prices", () => {
@@ -75,8 +109,13 @@ test("validates public listing filters and pagination", () => {
   }), {
     search: "beans",
     district: "Kigali",
+    province: "",
     limit: 10,
     offset: 20,
+    availableBy: null,
+    minQuantity: null,
+    maxPrice: null,
+    qualityGrade: null,
   });
   assert.throws(() => validateCropListQuery({ limit: "101" }), HttpError);
 });

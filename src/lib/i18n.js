@@ -5,10 +5,14 @@ const messages = {
   en: {
     "test.title": "Test notification",
     "test.body": "Hello {name}, this is a test notification from Ihinga.",
+    "market.match.title": "{crop} now available",
+    "market.match.body": "{farmer} in {district} listed {quantity} {unit} of {crop}. Open Ihinga to order.",
   },
   rw: {
     "test.title": "Ubutumwa bwo kugerageza",
     "test.body": "Muraho {name}, ubu ni ubutumwa bwo kugerageza buvuye kuri Ihinga.",
+    "market.match.title": "{crop} ziraboneka",
+    "market.match.body": "{farmer} wo mu karere ka {district} yashyizeho {quantity} {unit} za {crop}. Fungura Ihinga utumize.",
   },
 };
 
