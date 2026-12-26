@@ -26,7 +26,7 @@ test("validates account profile and restricts self-service roles", () => {
     fullName: "A Farmer",
     phone: "+250788123456",
     email: "farmer@example.com",
-    district: "Ruhango",
+    district: "Kigali",
   });
 
   assert.equal(validateRole("farmer", SELF_SERVICE_ROLES), "farmer");
