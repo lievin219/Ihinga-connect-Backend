@@ -1,5 +1,6 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { HttpError } from "../auth/errors.js";
+import { pool, withTransaction } from "../db.js";
 import { applyPercentDeduction, marketplaceCommissionPercent, transportFeePercent } from "../lib/money.js";
 import { notify } from "../notifications/service.js";
 import { createPayout } from "../payments/service.js";
@@ -60,6 +61,85 @@ async function memberIds(client, order) {
   return [order.farmer_id, ...participants.map((p) => p.buyer_id)];
 }
 
+/**
+ * Texts eligible drivers in the pickup province whose vehicle fits the load.
+ * `urgent` marks a job that lost its driver; `excludeDriverId` skips the driver who left it.
+ */
+async function alertDrivers(client, { order, pickupDistrict, hubName, weightKg, perishable, scheduledDate, urgent = false, excludeDriverId = null }) {
+  const drivers = await client.query(
+    `SELECT dp.user_id
+     FROM driver_profiles dp
+     JOIN users u ON u.id = dp.user_id AND u.is_active = TRUE
+     JOIN districts home ON home.name = dp.home_district
+     JOIN districts pickup ON pickup.name = $1
+     WHERE ${ELIGIBLE_DRIVER_CONDITION}
+       AND home.province = pickup.province
+       AND dp.capacity_kg >= $2
+       AND ($3 = FALSE OR dp.is_covered OR dp.is_refrigerated)
+       AND ($4::uuid IS NULL OR dp.user_id <> $4)
+     ORDER BY (dp.home_district = $1) DESC
+     LIMIT 50`,
+    [pickupDistrict, weightKg, perishable, excludeDriverId],
+  );
+  const { net } = applyPercentDeduction(order.transport_cost_rwf, transportFeePercent());
+  await notify(client, drivers.rows.map((row) => ({
+    userId: row.user_id,
+    type: urgent ? "transport.job_urgent" : "transport.job_available",
+    params: {
+      weight: Math.round(weightKg),
+      crop: order.crop_name,
+      from: pickupDistrict,
+      to: hubName,
+      date: scheduledDate,
+      fee: net,
+    },
+    data: { groupOrderId: order.id },
+    sms: true,
+  })));
+  return drivers.rowCount;
+}
+
+/** Alerts drivers again about a job that lost its driver. */
+async function alertBackupDrivers(client, job, order, excludeDriverId) {
+  const hub = await client.query("SELECT name FROM delivery_hubs WHERE id = $1", [job.hub_id]);
+  return alertDrivers(client, {
+    order,
+    pickupDistrict: job.pickup_district,
+    hubName: hub.rows[0]?.name ?? "",
+    weightKg: Number(job.weight_kg),
+    perishable: job.requires_covered,
+    scheduledDate: job.scheduled_date_text,
+    urgent: true,
+    excludeDriverId,
+  });
+}
+
+export const NO_SHOW_REVIEW_THRESHOLD = 3;
+
+async function recordNoShow(client, job, kind) {
+  await client.query(
+    `INSERT INTO driver_no_shows (id, job_id, driver_id, kind, scheduled_date) VALUES ($1, $2, $3, $4, $5)`,
+    [randomUUID(), job.id, job.driver_id, kind, job.scheduled_date],
+  );
+  const recent = await client.query(
+    "SELECT COUNT(*)::int AS count FROM driver_no_shows WHERE driver_id = $1 AND created_at >= NOW() - INTERVAL '90 days'",
+    [job.driver_id],
+  );
+  // Admins decide on suspension; the platform only flags the pattern.
+  if (recent.rows[0].count === NO_SHOW_REVIEW_THRESHOLD) {
+    const [driver, admins] = await Promise.all([
+      client.query("SELECT full_name FROM users WHERE id = $1", [job.driver_id]),
+      client.query("SELECT id FROM users WHERE role = 'admin' AND is_active"),
+    ]);
+    await notify(client, admins.rows.map((admin) => ({
+      userId: admin.id,
+      type: "transport.unreliable",
+      params: { driver: driver.rows[0].full_name, count: recent.rows[0].count },
+      data: { driverUserId: job.driver_id },
+    })));
+  }
+}
+
 // Hook: a fully paid order becomes a transport job and nearby drivers are alerted.
 async function createJobForOrder(client, order) {
   const context = await orderContext(client, order.id);
@@ -80,34 +160,14 @@ async function createJobForOrder(client, order) {
       weightKg.toFixed(3), order.distance_km, order.transport_cost_rwf, context.is_perishable, createDeliveryCode()],
   );
 
-  const drivers = await client.query(
-    `SELECT dp.user_id
-     FROM driver_profiles dp
-     JOIN users u ON u.id = dp.user_id AND u.is_active = TRUE
-     JOIN districts home ON home.name = dp.home_district
-     JOIN districts pickup ON pickup.name = $1
-     WHERE ${ELIGIBLE_DRIVER_CONDITION}
-       AND home.province = pickup.province
-       AND dp.capacity_kg >= $2
-       AND ($3 = FALSE OR dp.is_covered OR dp.is_refrigerated)
-     LIMIT 50`,
-    [context.pickup_district, weightKg, context.is_perishable],
-  );
-  const { net } = applyPercentDeduction(order.transport_cost_rwf, transportFeePercent());
-  await notify(client, drivers.rows.map((row) => ({
-    userId: row.user_id,
-    type: "transport.job_available",
-    params: {
-      weight: Math.round(weightKg),
-      crop: order.crop_name,
-      from: context.pickup_district,
-      to: context.hub_name,
-      date: scheduledDate,
-      fee: net,
-    },
-    data: { groupOrderId: order.id },
-    sms: true,
-  })));
+  await alertDrivers(client, {
+    order,
+    pickupDistrict: context.pickup_district,
+    hubName: context.hub_name,
+    weightKg,
+    perishable: context.is_perishable,
+    scheduledDate,
+  });
 }
 
 // Hook: cancelling an order before pickup cancels its job.
@@ -194,9 +254,17 @@ export async function releaseJob(client, jobId, driverId) {
     throw new HttpError(409, "You can only withdraw from a job you hold that has not been picked up.");
   }
 
-  await client.query(
-    `UPDATE transport_jobs SET status = 'open', driver_id = NULL, assigned_at = NULL, updated_at = NOW()
-     WHERE id = $1`,
+  // Withdrawing on the pickup day leaves the farmer waiting, so it counts against the driver.
+  const late = await client.query("SELECT $1::date <= CURRENT_DATE AS late", [job.scheduled_date]);
+  if (late.rows[0].late) {
+    await recordNoShow(client, job, "late_withdrawal");
+  }
+  const reopened = await client.query(
+    `UPDATE transport_jobs
+     SET status = 'open', driver_id = NULL, assigned_at = NULL,
+         scheduled_date = GREATEST(scheduled_date, CURRENT_DATE), updated_at = NOW()
+     WHERE id = $1
+     RETURNING *, TO_CHAR(scheduled_date, 'YYYY-MM-DD') AS scheduled_date_text`,
     [jobId],
   );
   await notify(client, (await memberIds(client, order)).map((userId) => ({
@@ -205,6 +273,56 @@ export async function releaseJob(client, jobId, driverId) {
     params: { crop: order.crop_name },
     data: { groupOrderId: order.id, transportJobId: jobId },
   })));
+  await alertBackupDrivers(client, reopened.rows[0], order, driverId);
+}
+
+/**
+ * Jobs whose pickup day passed without a pickup: the driver is released and recorded as a
+ * no-show, the job moves to today and backup drivers are alerted. Run by the transport job.
+ */
+export async function reassignOverdueJobs() {
+  const overdue = await pool.query(
+    "SELECT id FROM transport_jobs WHERE status = 'assigned' AND scheduled_date < CURRENT_DATE ORDER BY scheduled_date LIMIT 200",
+  );
+  let reassigned = 0;
+  for (const { id } of overdue.rows) {
+    try {
+      await withTransaction(async (client) => {
+        const { job, order } = await lockJob(client, id);
+        const stillOverdue = await client.query("SELECT $1::date < CURRENT_DATE AS overdue", [job.scheduled_date]);
+        if (job.status !== "assigned" || !stillOverdue.rows[0].overdue) {
+          return;
+        }
+        await recordNoShow(client, job, "no_show");
+        const reopened = await client.query(
+          `UPDATE transport_jobs
+           SET status = 'open', driver_id = NULL, assigned_at = NULL, scheduled_date = CURRENT_DATE, updated_at = NOW()
+           WHERE id = $1
+           RETURNING *, TO_CHAR(scheduled_date, 'YYYY-MM-DD') AS scheduled_date_text`,
+          [id],
+        );
+        await notify(client, {
+          userId: job.driver_id,
+          type: "transport.no_show",
+          params: { crop: order.crop_name },
+          data: { transportJobId: id },
+          sms: true,
+        });
+        await notify(client, (await memberIds(client, order)).map((userId) => ({
+          userId,
+          type: "transport.reassigning",
+          params: { crop: order.crop_name },
+          data: { groupOrderId: order.id, transportJobId: id },
+          sms: true,
+        })));
+        await alertBackupDrivers(client, reopened.rows[0], order, job.driver_id);
+        reassigned += 1;
+      });
+    } catch (error) {
+      console.error(`Could not reassign transport job ${id}:`, error.message);
+    }
+  }
+  return reassigned;
 }
 
 function codesMatch(expected, given) {
