@@ -167,7 +167,7 @@ Buyers in other locations pool their orders on a farmer's listing, choose a deli
 
 Order status flow: `open` → `awaiting_payment` → `ready_for_pickup` → `in_transit` → `delivered`, or `cancelled` before pickup.
 
-- `GET /api/hubs` (public) lists active delivery hubs. Optional `district`.
+- `GET /api/hubs` (public) lists open delivery hubs. Optional `district`. Admins can add `includeClosed=true` to see closed hubs too, so they can reopen them. New orders cannot use a closed hub.
 - `POST /api/hubs` and `PATCH /api/hubs/:hubId` (admin) manage hubs: `name`, `district`, optional `sector`, `address`, `latitude` and `longitude` (together), `isActive`.
 - `GET /api/group-orders` lists open group orders buyers can join. Optional `crop`, `district` (hub district), `listingId`, `limit`, `offset`.
 - `GET /api/group-orders/mine` lists orders the user buys in or sells.
