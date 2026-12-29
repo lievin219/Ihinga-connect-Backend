@@ -12,7 +12,8 @@
     "jobs:sms": "node src/jobs/flush-sms.js",
     "jobs:payments": "node src/jobs/reconcile-payments.js",
     "jobs:orders": "node src/jobs/expire-orders.js",
-    "jobs:tips": "node src/jobs/send-tips.js"
+    "jobs:tips": "node src/jobs/send-tips.js",
+    "jobs:transport": "node src/jobs/reassign-transport.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

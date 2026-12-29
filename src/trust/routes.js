@@ -179,7 +179,9 @@ router.get("/users/:userId", asyncRoute(async (request, response) => {
     ),
     pool.query(
       `SELECT COUNT(*) FILTER (WHERE status = 'delivered')::int AS delivered,
-              COUNT(*) FILTER (WHERE status = 'delivered' AND delivered_at::date <= scheduled_date + 1)::int AS on_time
+              COUNT(*) FILTER (WHERE status = 'delivered' AND delivered_at::date <= scheduled_date + 1)::int AS on_time,
+              (SELECT COUNT(*)::int FROM driver_no_shows WHERE driver_id = $1 AND kind = 'no_show') AS no_shows,
+              (SELECT COUNT(*)::int FROM driver_no_shows WHERE driver_id = $1 AND kind = 'late_withdrawal') AS late_withdrawals
        FROM transport_jobs WHERE driver_id = $1`,
       [userId],
     ),
@@ -217,6 +219,8 @@ router.get("/users/:userId", asyncRoute(async (request, response) => {
     asDriver: {
       deliveries: driver.rows[0].delivered,
       onTimeDeliveries: driver.rows[0].on_time,
+      missedPickups: driver.rows[0].no_shows,
+      lateWithdrawals: driver.rows[0].late_withdrawals,
     },
     disputesUpheldAgainst: disputes.rows[0].upheld_against,
     recentReviews: recent.rows.map(rating),

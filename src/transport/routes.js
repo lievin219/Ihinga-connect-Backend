@@ -226,14 +226,19 @@ router.get("/drivers", requireRole("admin"), asyncRoute(async (request, response
     ? null
     : requireEnum(request.query.status, "status", ["pending", "approved", "rejected", "suspended"]);
   const result = await pool.query(
-    `SELECT dp.*, u.full_name, u.phone
+    `SELECT dp.*, u.full_name, u.phone,
+            (SELECT COUNT(*)::int FROM driver_no_shows n
+             WHERE n.driver_id = dp.user_id AND n.created_at >= NOW() - INTERVAL '90 days') AS no_shows_90_days
      FROM driver_profiles dp JOIN users u ON u.id = dp.user_id
      WHERE ($1::text IS NULL OR dp.verification_status = $1)
      ORDER BY dp.updated_at, dp.user_id
      LIMIT $2 OFFSET $3`,
     [status, limit, offset],
   );
-  response.json({ items: result.rows.map((row) => driverProfile(row)), pagination: { limit, offset } });
+  response.json({
+    items: result.rows.map((row) => ({ ...driverProfile(row), noShows90Days: row.no_shows_90_days })),
+    pagination: { limit, offset },
+  });
 }));
 
 router.post("/drivers/:userId/review", requireRole("admin"), asyncRoute(async (request, response) => {
