@@ -153,6 +153,14 @@ Plantings and timed tips:
 
 Voice questions are not supported yet; they need a telecom IVR partner.
 
+Pest and disease alerts (from neighbours' reports):
+
+- `POST /api/advice/pests` (farmers, agronomists, government agents) accepts `cropName`, `kind` (`pest`, `disease` or `other`), `description` and optional `district` (defaults to the user's) and `sector`. Advisers working in the district are notified, with the number of similar reports in the last 14 days. Admins are notified when the district has no advisers.
+- `GET /api/advice/pests/mine` lists the user's reports.
+- `GET /api/advice/pests/queue` (agronomists, government agents, admins) lists reports. Optional `status` (default `new`), `district`, `limit`, `offset`. Each report has `similarReports`.
+- `POST /api/advice/pests/:reportId/review` accepts `decision` (`confirmed` or `dismissed`), `advice` (required to confirm, at most 300 characters so it fits an SMS) and optional `note`. Confirming creates a warning and confirms other open reports of the same crop in the district from the last 14 days. It texts farmers with a growing planting of that crop in the district, and everyone who reported it. Dismissing tells the reporter, with the note.
+- `GET /api/advice/pests/alerts` (public) lists warnings from the last 60 days. Optional `district`, `crop`. Warnings for the farmer's district also appear in `GET /api/farmers/me/summary` as `pest_confirmed` alerts.
+
 ## Group buying API
 
 Buyers in other locations pool their orders on a farmer's listing, choose a delivery hub, and each pay only their share of the goods and the transport. All endpoints need a bearer token.
@@ -256,6 +264,7 @@ Farmers with basic phones use Ihinga through USSD and SMS. Both endpoints follow
 - `BAZA <question>` / `ASK <question>`: a registered farmer asks an agronomist.
 - `IGICIRO <crop>` / `PRICE <crop>`: anyone gets recent market and listing prices.
 - `MENYESHA <crop> <price>` / `ALERT <crop> <price>`: a registered user sets a price alert in their district (farmers hear when the price rises to the target, buyers when it falls to it). `MENYESHA HAGARIKA` / `ALERT STOP` turns all their alerts off.
+- `UDUKOKO <crop> <what you see>` / `PEST <crop> <what you see>`: a registered farmer reports a pest or disease in their district.
 - `GENZURA <code>` / `CHECK <code>`: anyone checks a product code.
 - Anything else gets a help message.
 

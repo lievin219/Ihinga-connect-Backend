@@ -132,3 +132,15 @@ test("SMS price alerts: set and stop", { skip: skipReason }, async () => {
   const stopped = await ctx.pool.query("SELECT is_active FROM price_alerts WHERE user_id = $1", [farmer.id]);
   assert.equal(stopped.rows[0].is_active, false);
 });
+
+test("SMS pest reports from farmers", { skip: skipReason }, async () => {
+  const sms = (from, text) => ctx.request("POST", `/api/channels/sms?key=${KEY}`, {
+    form: { from, to: "12345", text, date: new Date().toISOString(), id: "3" },
+  });
+  const farmer = await ctx.createUser({ role: "farmer", district: "Gicumbi" });
+  await sms(farmer.phone, "UDUKOKO ibigori amababi afite imyobo");
+  const saved = await ctx.pool.query("SELECT crop_name, district, channel, description FROM pest_reports WHERE reporter_id = $1", [farmer.id]);
+  assert.deepEqual(saved.rows[0], { crop_name: "ibigori", district: "Gicumbi", channel: "sms", description: "amababi afite imyobo" });
+  await sms(farmer.phone, "pest maize");
+  assert.equal((await ctx.pool.query("SELECT 1 FROM pest_reports WHERE reporter_id = $1", [farmer.id])).rowCount, 1);
+});

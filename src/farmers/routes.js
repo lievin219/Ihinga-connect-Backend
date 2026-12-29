@@ -180,6 +180,10 @@ router.get("/me/summary", asyncRoute(async (request, response) => {
      JOIN input_products p ON p.id = pc.product_id
      WHERE vc.checked_by = $2
      GROUP BY p.name
+     UNION ALL
+     SELECT 'pest_confirmed', crop_name || ': ' || advice, TO_CHAR(created_at, 'YYYY-MM-DD')
+     FROM pest_alerts
+     WHERE district = $1 AND created_at >= NOW() - INTERVAL '60 days'
      ORDER BY 3 DESC
      LIMIT 20`,
     [request.authUser.district, request.authUser.id],
