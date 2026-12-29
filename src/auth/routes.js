@@ -7,12 +7,8 @@ import { assertEmailConfigured, sendAuthEmail } from "./email.js";
 import { HttpError } from "./errors.js";
 import { asyncRoute } from "../http.js";
 import { authenticate, requireRole } from "./middleware.js";
-import {
-  ACCESS_TOKEN_SECONDS,
-  createOpaqueToken,
-  hashOpaqueToken,
-  signAccessToken,
-} from "./tokens.js";
+import { issueSession, revokeSession, rotateSession } from "./sessions.js";
+import { createOpaqueToken, hashOpaqueToken } from "./tokens.js";
 import {
   normalizeEmail,
   normalizePhone,
@@ -198,12 +194,31 @@ router.post("/login", loginLimiter, asyncRoute(async (request, response) => {
     throw new HttpError(401, "Invalid phone number or password.");
   }
 
-  response.json({
-    accessToken: signAccessToken(user.id, user.auth_version),
-    tokenType: "Bearer",
-    expiresIn: ACCESS_TOKEN_SECONDS,
-    user: publicUser(user),
-  });
+  response.json(await issueSession(pool, user, publicUser));
+}));
+
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many requests. Try again later." },
+});
+
+router.post("/refresh", refreshLimiter, asyncRoute(async (request, response) => {
+  const body = requireObjectBody(request.body);
+  // Revoking a reused token must be kept even though the request fails, so it commits first.
+  const result = await withTransaction((client) => rotateSession(client, body.refreshToken, publicUser));
+  if (result.reused) {
+    throw new HttpError(401, "Your session has ended. Sign in again.");
+  }
+  response.json(result.session);
+}));
+
+router.post("/logout", refreshLimiter, asyncRoute(async (request, response) => {
+  const body = requireObjectBody(request.body);
+  await revokeSession(pool, body.refreshToken);
+  response.status(204).end();
 }));
 
 router.get("/me", authenticate, (request, response) => {
@@ -396,12 +411,7 @@ router.post("/accept-invitation", emailActionLimiter, asyncRoute(async (request,
     return result.rows[0];
   });
 
-  response.status(201).json({
-    accessToken: signAccessToken(user.id, user.auth_version),
-    tokenType: "Bearer",
-    expiresIn: ACCESS_TOKEN_SECONDS,
-    user: publicUser(user),
-  });
+  response.status(201).json(await issueSession(pool, user, publicUser));
 }));
 
 export default router;

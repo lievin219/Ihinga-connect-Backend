@@ -26,7 +26,9 @@ The API listens on port `3000` by default. Set `PORT` in `.env` to change it. Ne
 All request and response bodies are JSON.
 
 - `POST /api/auth/register` creates a self-service account. Required fields: `fullName`, `phone`, `email`, `district`, `password`, `role` (`farmer`, `customer` (buyer), `driver`, or `input_seller`), and `acceptPrivacyPolicy: true`. Optional: `sector` and `preferredLanguage` (`rw`, the default, or `en`). `district` must be one of Rwanda's 30 districts. Phone numbers must use international format; passwords must be at least 12 characters and no more than 72 UTF-8 bytes. A verification email is sent.
-- `POST /api/auth/login` accepts `phone` and `password`, returning a 15-minute bearer access token and the user's profile. Email verification is required for password recovery, but not for login.
+- `POST /api/auth/login` accepts `phone` and `password`, returning a 15-minute bearer access token, a 30-day `refreshToken` and the user's profile. Email verification is required for password recovery, but not for login.
+- `POST /api/auth/refresh` accepts `{ "refreshToken": "..." }` and returns a new access token and a new refresh token; the old refresh token stops working. Sending an old token again after 30 seconds ends every session that came from the same sign-in. Within 30 seconds (two tabs refreshing at once) it returns `409` so the client can use the newer token. A password reset or deactivation ends refresh tokens too.
+- `POST /api/auth/logout` accepts `{ "refreshToken": "..." }` and ends that sign-in. It returns `204`.
 - `GET /api/auth/me` returns the authenticated user's profile. Send `Authorization: Bearer <accessToken>`.
 - `PATCH /api/auth/me` updates one or more of `fullName`, `district`, `sector`, and `preferredLanguage`.
 - `POST /api/auth/verify-email` accepts `{ "token": "..." }` to verify an email.
@@ -34,7 +36,7 @@ All request and response bodies are JSON.
 - `POST /api/auth/forgot-password` accepts `{ "email": "..." }`. A reset email is sent only to a verified address; the response does not reveal whether an account exists.
 - `POST /api/auth/reset-password` accepts `{ "token": "...", "password": "..." }`.
 - `POST /api/auth/admin/users` lets an administrator invite an `agronomist`, `government_agent`, `government`, or `admin` account. Required profile fields are `fullName`, `phone`, `email`, `district`, and `role`; the invited user sets their password from the email link. Requires an administrator bearer token.
-- `POST /api/auth/accept-invitation` accepts `{ "token": "...", "password": "..." }`.
+- `POST /api/auth/accept-invitation` accepts `{ "token": "...", "password": "..." }` and signs the user in, like login.
 
 Farmers, customers, drivers and input sellers can self-register. Agronomist, government and administrator roles cannot be self-selected during registration; an administrator must invite them. Create the first administrator locally with the CLI command above. Email verification and password-reset links point to the matching routes on `APP_BASE_URL`; the frontend should read the `token` query parameter and submit it to the API endpoint listed above.
 
