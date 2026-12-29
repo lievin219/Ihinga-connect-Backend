@@ -46,7 +46,7 @@ Crop listings can be browsed without signing in. Contact details require a valid
 
 - `GET /api/crops` publicly lists available crops. Optional query parameters: `search`, `district`, `province`, `availableBy` (YYYY-MM-DD: harvest ready on or before), `minQuantity`, `maxPrice`, `qualityGrade` (`A`, `B`, `C`), `limit` (default 20, maximum 100), and `offset` (default 0).
 - `GET /api/crops/:cropId` publicly returns an available listing without the farmer's phone number.
-- `GET /api/crops/:cropId/contact` returns the farmer's name, phone, and district to any signed-in user.
+- `GET /api/crops/:cropId/contact` returns the farmer's name and district to any signed-in user. `phone` is filled in, and `phoneShared` is `true`, only for buyers who have paid for one of this farmer's orders, the farmer and admins. This keeps deals and payments in the app (risk 6).
 - `GET /api/crops/mine` returns all listings belonging to the signed-in farmer, including unavailable listings.
 - `POST /api/crops` creates a listing (posting an expected harvest). Required JSON fields: `cropName`, `quantityAvailable`, and `unit`. Optional fields:
   - `pricePerUnitRwf`: asking price in Rwandan francs per unit.
@@ -59,6 +59,16 @@ Crop listings can be browsed without signing in. Contact details require a valid
 - `DELETE /api/crops/:cropId` deletes a listing owned by the signed-in farmer.
 
 Quantities support up to three decimal places; asking prices support up to two. The unit is farmer-defined (for example `kg`, `bag`, or `crate`). Decimal values are returned as strings to preserve precision.
+
+## Listing questions API (buyer and farmer messages)
+
+Buyers ask the farmer about a listing inside the app. There is one conversation per listing and buyer. Numbers of nine digits or more (phone numbers, mobile money accounts) are replaced with `[…]`, and `contactHidden` marks those messages.
+
+- `POST /api/inquiries` (buyers) accepts `{ "listingId": "...", "body": "..." }`. It starts the conversation and texts the farmer (`201`), or adds to the existing one (`200`). Returns `inquiryId` and the saved `message`.
+- `GET /api/inquiries` lists the signed-in user's conversations as buyer or farmer, newest first, with `lastMessage` and `unread`.
+- `GET /api/inquiries/unread-count` returns `{ "count": n }`.
+- `GET /api/inquiries/:inquiryId` returns the conversation and its messages, and marks it read.
+- `POST /api/inquiries/:inquiryId/messages` (the buyer or the farmer) accepts `{ "body": "..." }`. The other side gets an in-app notification.
 
 ## Market API
 
