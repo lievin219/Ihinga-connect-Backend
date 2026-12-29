@@ -79,6 +79,13 @@ Buyers ask the farmer about a listing inside the app. There is one conversation 
 - `POST /api/market/requests` lets a buyer (`customer`) post what they want: `cropName`, `quantityKg`, and optional `maxPricePerKgRwf`, `district` (defaults to the buyer's), `neededBy`, `notes`.
 - `DELETE /api/market/requests/:requestId` closes a request.
 
+Price alerts (any signed-in user, up to 20 active):
+
+- `GET /api/market/alerts` lists the user's alerts.
+- `POST /api/market/alerts` accepts `cropName`, `direction` (`above` or `below`), `targetPricePerKgRwf` and optional `district` (any district when left out).
+- `PATCH /api/market/alerts/:alertId` accepts `{ "isActive": true|false }`. `DELETE` removes the alert.
+- When a market price is recorded with an `observedOn` in the last three days, alerts that it meets are sent by SMS. For `below` alerts, a new listing whose price per kilogram is at or under the target also triggers one. Each alert texts at most once every 24 hours.
+
 ## Farm inputs API
 
 Helps farmers find affordable seed, fertilizer and pesticides: official subsidized prices, verified sellers nearby, and group orders for bulk prices.
@@ -248,6 +255,7 @@ Farmers with basic phones use Ihinga through USSD and SMS. Both endpoints follow
 
 - `BAZA <question>` / `ASK <question>`: a registered farmer asks an agronomist.
 - `IGICIRO <crop>` / `PRICE <crop>`: anyone gets recent market and listing prices.
+- `MENYESHA <crop> <price>` / `ALERT <crop> <price>`: a registered user sets a price alert in their district (farmers hear when the price rises to the target, buyers when it falls to it). `MENYESHA HAGARIKA` / `ALERT STOP` turns all their alerts off.
 - `GENZURA <code>` / `CHECK <code>`: anyone checks a product code.
 - Anything else gets a help message.
 

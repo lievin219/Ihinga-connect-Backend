@@ -1,3 +1,4 @@
+import { checkListingAlerts } from "../market/alerts.js";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { pool } from "../db.js";
@@ -169,6 +170,7 @@ router.post("/", authenticate, requireRole("farmer"), asyncRoute(async (request,
 
   const listing = await loadListing(id);
   await notifyMatchingBuyers(listing);
+  await checkListingAlerts(listing);
   response.status(201).json({ listing });
 }));
 

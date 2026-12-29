@@ -5,6 +5,8 @@ import { asyncRoute } from "../http.js";
 import { authenticate, requireRole } from "../auth/middleware.js";
 import { HttpError } from "../auth/errors.js";
 import { resolveDistrict } from "../lib/districts.js";
+import { scheduleSmsFlush } from "../notifications/service.js";
+import alertsRouter, { checkPriceAlerts } from "./alerts.js";
 import {
   MONEY_PATTERN,
   optionalDate,
@@ -21,6 +23,8 @@ import {
 
 const router = Router();
 const PRICE_RECORDERS = ["admin", "government", "government_agent"];
+
+router.use("/alerts", alertsRouter);
 
 function optionalQueryText(value, field) {
   if (value === undefined || value === "") {
@@ -105,6 +109,19 @@ router.post("/prices", authenticate, requireRole(...PRICE_RECORDERS), asyncRoute
     [id, price.cropName, price.district, price.marketName, price.pricePerKgRwf, price.observedOn, price.source,
       request.authUser.id],
   );
+
+  // Only today's and recent prices should text people: an old price entered late is history.
+  const ageDays = (Date.now() - new Date(`${price.observedOn}T00:00:00Z`).getTime()) / 86_400_000;
+  if (ageDays <= 3) {
+    const alerted = await checkPriceAlerts(pool, {
+      source: "market",
+      cropName: price.cropName,
+      district: price.district,
+      pricePerKgRwf: price.pricePerKgRwf,
+      marketName: price.marketName,
+    });
+    if (alerted > 0) scheduleSmsFlush();
+  }
 
   response.status(201).json({ price: { id, ...price } });
 }));
