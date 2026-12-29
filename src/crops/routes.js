@@ -206,25 +206,35 @@ async function notifyMatchingBuyers(listing) {
   scheduleSmsFlush();
 }
 
+// The farmer's name and district for anyone signed in. The phone number only for buyers who
+// have paid for one of this farmer's orders (or admins), so deals and payments stay in the app.
 router.get("/:cropId/contact", authenticate, asyncRoute(async (request, response) => {
   const cropId = validateCropId(request.params.cropId);
   const result = await pool.query(
-    `SELECT u.full_name, u.phone, u.district
+    `SELECT u.id, u.full_name, u.phone, u.district,
+            EXISTS (
+              SELECT 1 FROM group_orders o
+              JOIN group_order_participants p ON p.group_order_id = o.id
+              WHERE o.farmer_id = u.id AND p.buyer_id = $2 AND p.status = 'paid'
+            ) AS has_paid_order
      FROM crop_listings c
      JOIN users u ON u.id = c.farmer_id AND u.is_active = TRUE
      WHERE c.id = $1 AND c.is_available = TRUE`,
-    [cropId],
+    [cropId, request.authUser.id],
   );
 
   if (result.rowCount === 0) {
     throw new HttpError(404, "Available crop listing not found.");
   }
 
+  const row = result.rows[0];
+  const phoneShared = row.has_paid_order || row.id === request.authUser.id || request.authUser.role === "admin";
   response.json({
     contact: {
-      fullName: result.rows[0].full_name,
-      phone: result.rows[0].phone,
-      district: result.rows[0].district,
+      fullName: row.full_name,
+      district: row.district,
+      phone: phoneShared ? row.phone : null,
+      phoneShared,
     },
   });
 }));

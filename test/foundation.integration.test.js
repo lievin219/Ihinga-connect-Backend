@@ -52,7 +52,8 @@ test("crop listing lifecycle and role checks", { skip: skipReason }, async () =>
   assert.equal(listed.body.items.length, 1);
 
   const contact = await ctx.request("GET", `/api/crops/${id}/contact`, { token: buyer.token });
-  assert.equal(contact.body.contact.phone, farmer.phone);
+  assert.equal(contact.body.contact.phone, null, "the number is shared only after a paid order");
+  assert.equal(contact.body.contact.phoneShared, false);
 
   const deleted = await ctx.request("DELETE", `/api/crops/${id}`, { token: farmer.token });
   assert.equal(deleted.status, 204);
