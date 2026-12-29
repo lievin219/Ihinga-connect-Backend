@@ -108,6 +108,8 @@ export function validateCropCreate(value) {
     sector: optionalText(body.sector, "sector", { max: 120 }),
     description: optionalText(body.description, "description", { max: 1000 }),
     isPerishable: body.isPerishable === undefined ? false : booleanField(body.isPerishable, "isPerishable"),
+    // Checked against the farmer's uploads in the route.
+    photoUrl: body.photoUrl ?? null,
   };
 }
 
@@ -115,7 +117,7 @@ export function validateCropUpdate(value) {
   const body = requireObject(value);
   const fields = [
     "cropName", "quantityAvailable", "unit", "pricePerUnitRwf", "isAvailable",
-    "unitWeightKg", "qualityGrade", "availableFrom", "district", "sector", "description", "isPerishable",
+    "unitWeightKg", "qualityGrade", "availableFrom", "district", "sector", "description", "isPerishable", "photoUrl",
   ];
   const unknownFields = Object.keys(body).filter((key) => !fields.includes(key));
   if (unknownFields.length > 0) {
@@ -163,6 +165,9 @@ export function validateCropUpdate(value) {
   }
   if (Object.hasOwn(body, "isPerishable")) {
     updates.isPerishable = booleanField(body.isPerishable, "isPerishable");
+  }
+  if (Object.hasOwn(body, "photoUrl")) {
+    updates.photoUrl = body.photoUrl ?? null;
   }
   if (Object.keys(updates).length === 0) {
     throw new HttpError(400, "At least one supported crop listing field is required.");

@@ -1,4 +1,5 @@
 import { checkListingAlerts } from "../market/alerts.js";
+import { validatePhotoReference } from "../uploads/routes.js";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { pool } from "../db.js";
@@ -30,6 +31,7 @@ export function cropListing(row) {
     isAvailable: row.is_available,
     isPerishable: row.is_perishable,
     description: row.description,
+    photoUrl: row.photo_url,
     cooperativeId: row.cooperative_id,
     location: {
       district: row.district,
@@ -49,7 +51,7 @@ export function cropListing(row) {
 export const publicListingColumns = `
   c.id, c.farmer_id, c.crop_name, c.quantity_available, c.unit, c.unit_weight_kg, c.price_per_unit_rwf,
   c.quality_grade, TO_CHAR(c.available_from, 'YYYY-MM-DD') AS available_from,
-  c.is_available, c.is_perishable, c.description, c.cooperative_id, c.district, d.province, c.sector,
+  c.is_available, c.is_perishable, c.description, c.photo_url, c.cooperative_id, c.district, d.province, c.sector,
   c.created_at, c.updated_at,
   u.full_name AS farmer_name, u.district AS farmer_district
 `;
@@ -133,6 +135,7 @@ router.get("/mine", authenticate, requireRole("farmer"), asyncRoute(async (reque
 
 router.post("/", authenticate, requireRole("farmer"), asyncRoute(async (request, response) => {
   const crop = validateCropCreate(request.body);
+  crop.photoUrl = await validatePhotoReference(pool, crop.photoUrl, request.authUser.id);
   let district;
   if (crop.district) {
     district = await resolveDistrict(pool, crop.district);
@@ -148,9 +151,9 @@ router.post("/", authenticate, requireRole("farmer"), asyncRoute(async (request,
   await pool.query(
     `INSERT INTO crop_listings (
        id, farmer_id, crop_name, quantity_available, unit, price_per_unit_rwf,
-       unit_weight_kg, quality_grade, available_from, district, sector, description, is_perishable
+       unit_weight_kg, quality_grade, available_from, district, sector, description, is_perishable, photo_url
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::date, CURRENT_DATE), $10, $11, $12, $13)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::date, CURRENT_DATE), $10, $11, $12, $13, $14)`,
     [
       id,
       request.authUser.id,
@@ -165,6 +168,7 @@ router.post("/", authenticate, requireRole("farmer"), asyncRoute(async (request,
       crop.sector ?? request.authUser.sector,
       crop.description,
       crop.isPerishable,
+      crop.photoUrl,
     ],
   );
 
@@ -261,6 +265,9 @@ router.get("/:cropId", asyncRoute(async (request, response) => {
 router.patch("/:cropId", authenticate, requireRole("farmer"), asyncRoute(async (request, response) => {
   const cropId = validateCropId(request.params.cropId);
   const updates = validateCropUpdate(request.body);
+  if (Object.hasOwn(updates, "photoUrl")) {
+    updates.photoUrl = await validatePhotoReference(pool, updates.photoUrl, request.authUser.id);
+  }
   if (updates.district) {
     updates.district = await resolveDistrict(pool, updates.district);
   }
@@ -284,6 +291,7 @@ router.patch("/:cropId", authenticate, requireRole("farmer"), asyncRoute(async (
     sector: "sector",
     description: "description",
     isPerishable: "is_perishable",
+    photoUrl: "photo_url",
   };
   const values = [];
   const assignments = Object.entries(updates).map(([field, value]) => {

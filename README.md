@@ -121,7 +121,7 @@ Group input orders (farmers in the same district pool an order on one offer; pay
 - `GET /api/verify/products/:code` (public; logged with the user's district when a token is sent) checks a QR or typed product code. `result` is `genuine`, `recalled`, `expired` or `unknown`, with plain advice. Every check is recorded for aggregate reporting. Limited to 30 checks per minute per client.
 - `POST /api/verify/codes` (admin, government) registers up to 1000 codes for a product batch: `productId`, `batchNumber`, `codes`, optional `expiresOn`. Codes are 6 to 40 letters, digits or dashes, stored upper-case.
 - `POST /api/verify/recalls` (admin, government) recalls a batch: `productId`, `batchNumber`.
-- `POST /api/verify/reports` (signed in) reports a suspected fake: `description` plus at least one of `sellerUserId`, `sellerName`, `productCode`, `productName`; optional `district` (defaults to the reporter's) and `photoUrl` (https). Government staff, and government agents in that district, are notified.
+- `POST /api/verify/reports` (signed in) reports a suspected fake: `description` plus at least one of `sellerUserId`, `sellerName`, `productCode`, `productName`; optional `district` (defaults to the reporter's) and `photoUrl` (see Photo uploads). Government staff, and government agents in that district, are notified.
 - `GET /api/verify/reports/mine` lists the user's reports.
 - `GET /api/verify/reports` (admin, government, government agents) lists reports. Optional `status`, `district`. Government agents only see their own district.
 - `PATCH /api/verify/reports/:reportId` (same roles) sets `status` (`investigating`, `confirmed`, `dismissed`) and optional `note`. The reporter is notified.
@@ -203,7 +203,7 @@ Jobs (drivers must be approved with valid licence and insurance):
 - `GET /api/transport/orders/:orderId` returns the transport job of a group order to its farmer, buyers, driver and admins. The farmer sees the `pickupCode`; buyers see the driver's name, phone and plate once assigned.
 - `POST /api/transport/jobs/:jobId/accept` takes an open job. Perishable loads need a covered or refrigerated vehicle. The load must fit the vehicle's capacity alongside the driver's other jobs that day.
 - `POST /api/transport/jobs/:jobId/release` withdraws from an assigned job before pickup; it reopens for other drivers.
-- `POST /api/transport/jobs/:jobId/pickup` with the farmer's `code` (and optional `photoUrl`, https) confirms pickup; the order becomes `in_transit` and buyers are notified.
+- `POST /api/transport/jobs/:jobId/pickup` with the farmer's `code` (and optional `photoUrl`, see Photo uploads) confirms pickup; the order becomes `in_transit` and buyers are notified.
 - `POST /api/transport/jobs/:jobId/deliver` with a buyer's delivery `code` (and optional `photoUrl`) confirms delivery. Escrow is released: the farmer receives the goods total minus `MARKETPLACE_COMMISSION_PERCENT` and the driver the transport cost minus `TRANSPORT_FEE_PERCENT`. Platform fees stay in escrow as revenue.
 
 Each code allows five wrong attempts; after that the job is locked (`423`) until support helps. Document photos are referenced by URL only; file upload is not part of the API yet.
@@ -310,6 +310,13 @@ Every signed-in user has an in-app notification inbox. Messages are written in t
 SMS are queued in the same database transaction as the change they describe and sent after it commits. Failed sends are retried up to three times; run `npm run jobs:sms` on a schedule (for example every minute) to retry them. Set `SMS_PROVIDER=log` in development to print SMS to the console, or `SMS_PROVIDER=africastalking` with `AT_USERNAME`, `AT_API_KEY` and optionally `AT_SENDER_ID` to send real messages.
 
 Message texts live in `src/lib/i18n.js`. The Kinyarwanda texts are first drafts and need review by a Kinyarwanda content specialist.
+
+## Photo uploads
+
+- `POST /api/uploads` (signed in) takes the image itself as the request body, with `Content-Type` set to `image/jpeg`, `image/png` or `image/webp`. The limit is 5 MB. The file's bytes must match the type. It returns `{ "upload": { "id", "url": "/uploads/<name>" } }`. Each user can upload up to 50 photos a day.
+- `GET /uploads/<name>` serves the photo. Names are random, and photos are public to anyone who has the link.
+- Photo fields accept an uploaded `url` that belongs to the same user, or an https link: `photoUrl` on crop listings (`POST`/`PATCH /api/crops`), pest reports, fake product reports, and pickup and delivery confirmations.
+- Files are saved in `UPLOAD_DIR` (default `uploads/`). In production, point it at a persistent volume and back it up.
 
 ## Reference data
 

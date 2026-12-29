@@ -1,3 +1,4 @@
+import { validatePhotoReference } from "../uploads/routes.js";
 import { Router } from "express";
 import { pool, withTransaction } from "../db.js";
 import { asyncRoute } from "../http.js";
@@ -147,18 +148,6 @@ function transportJob(row, viewer) {
   return job;
 }
 
-function validatePhotoUrl(value) {
-  if (value === undefined || value === null) {
-    return null;
-  }
-
-  const url = requireText(value, "photoUrl", { max: 500 });
-  if (!/^https:\/\//.test(url)) {
-    throw new HttpError(400, "photoUrl must be an https URL.");
-  }
-
-  return url;
-}
 
 router.use(authenticate);
 
@@ -422,15 +411,15 @@ router.post("/jobs/:jobId/release", requireRole("driver"), asyncRoute(async (req
   response.status(204).end();
 }));
 
-function confirmationBody(request) {
+async function confirmationBody(request) {
   const body = requireObject(request.body);
   rejectUnknownFields(body, ["code", "photoUrl"]);
-  return { code: body.code, photoUrl: validatePhotoUrl(body.photoUrl) };
+  return { code: body.code, photoUrl: await validatePhotoReference(pool, body.photoUrl, request.authUser.id) };
 }
 
 router.post("/jobs/:jobId/pickup", requireRole("driver"), asyncRoute(async (request, response) => {
   const jobId = requireUuid(request.params.jobId, "jobId");
-  const input = confirmationBody(request);
+  const input = await confirmationBody(request);
   const result = await withTransaction((client) => confirmPickup(client, jobId, request.authUser.id, input));
   if (!result.ok) {
     throw new HttpError(400, "The pickup code is not correct.");
@@ -443,7 +432,7 @@ router.post("/jobs/:jobId/pickup", requireRole("driver"), asyncRoute(async (requ
 
 router.post("/jobs/:jobId/deliver", requireRole("driver"), asyncRoute(async (request, response) => {
   const jobId = requireUuid(request.params.jobId, "jobId");
-  const input = confirmationBody(request);
+  const input = await confirmationBody(request);
   const result = await withTransaction((client) => confirmDelivery(client, jobId, request.authUser.id, input));
   if (!result.ok) {
     throw new HttpError(400, "The delivery code is not correct.");

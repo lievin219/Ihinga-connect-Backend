@@ -25,6 +25,7 @@ test("validates crop listing details and optional RWF price", () => {
     sector: null,
     description: null,
     isPerishable: false,
+    photoUrl: null,
   });
 
   assert.deepEqual(validateCropCreate({
@@ -44,6 +45,7 @@ test("validates crop listing details and optional RWF price", () => {
     sector: null,
     description: null,
     isPerishable: false,
+    photoUrl: null,
   });
 
   const harvest = validateCropCreate({

@@ -1,3 +1,4 @@
+import { validatePhotoReference } from "../uploads/routes.js";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
@@ -213,9 +214,7 @@ router.post("/reports", authenticate, asyncRoute(async (request, response) => {
   if (!values.sellerUserId && !values.sellerName && !values.productCode && !values.productName) {
     throw new HttpError(400, "Name the seller or the product (name or code) you are reporting.");
   }
-  if (values.photoUrl && !/^https:\/\//.test(values.photoUrl)) {
-    throw new HttpError(400, "photoUrl must be an https URL.");
-  }
+  values.photoUrl = await validatePhotoReference(pool, values.photoUrl, request.authUser.id);
 
   const created = await withTransaction(async (client) => {
     const id = randomUUID();
