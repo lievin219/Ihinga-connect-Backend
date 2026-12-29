@@ -14,6 +14,7 @@ const MAX_SMS_ATTEMPTS = 3;
  * @param {Array<{userId: string, type: string, params?: object, data?: object, sms?: boolean}>} items
  *   `type` is a message key prefix: `${type}.title` and `${type}.body` must exist in the catalogue,
  *   unless `localized` gives ready-made text per language: { rw: { title, body }, en: { title, body } }.
+ *   `localizedParams` ({ name: messageKey }) fills a parameter with a word in the user's language.
  */
 export async function notify(db, items) {
   const list = Array.isArray(items) ? items : [items];
@@ -34,6 +35,11 @@ export async function notify(db, items) {
 
     const language = languages.get(item.userId);
     const localized = item.localized?.[language] ?? item.localized?.en;
+    // localizedParams: { name: messageKey } puts a translated word into the text, e.g. "pest" / "udukoko".
+    const params = { ...item.params };
+    for (const [name, key] of Object.entries(item.localizedParams ?? {})) {
+      params[name] = t(language, key);
+    }
     await db.query(
       `INSERT INTO notifications (id, user_id, type, title, body, data, sms_status)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -41,8 +47,8 @@ export async function notify(db, items) {
         randomUUID(),
         item.userId,
         item.type,
-        localized ? localized.title : t(language, `${item.type}.title`, item.params),
-        localized ? localized.body : t(language, `${item.type}.body`, item.params),
+        localized ? localized.title : t(language, `${item.type}.title`, params),
+        localized ? localized.body : t(language, `${item.type}.body`, params),
         JSON.stringify(item.data ?? {}),
         item.sms ? "queued" : "not_requested",
       ],

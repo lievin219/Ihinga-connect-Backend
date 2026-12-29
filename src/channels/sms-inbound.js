@@ -6,6 +6,7 @@ import { t } from "../lib/i18n.js";
 import { sendSms } from "../notifications/sms.js";
 import { checkProductCode } from "../verification/service.js";
 import { createPriceAlert } from "../market/alerts.js";
+import { createPestReport } from "../advice/pests.js";
 import "./messages.js";
 
 const COMMANDS = {
@@ -17,6 +18,8 @@ const COMMANDS = {
   CHECK: "check",
   MENYESHA: "alert",
   ALERT: "alert",
+  UDUKOKO: "pest",
+  PEST: "pest",
 };
 
 const STOP_WORDS = new Set(["HAGARIKA", "STOP"]);
@@ -66,7 +69,8 @@ async function priceReply(db, lang, crop) {
 
 /**
  * Handles an incoming SMS. Supported commands (Kinyarwanda or English keyword, then text):
- *   BAZA|ASK <question>, IGICIRO|PRICE <crop>, GENZURA|CHECK <code>, MENYESHA|ALERT <crop> <price> or STOP.
+ *   BAZA|ASK <question>, IGICIRO|PRICE <crop>, GENZURA|CHECK <code>, MENYESHA|ALERT <crop> <price> or STOP,
+ *   UDUKOKO|PEST <crop> <what you see> (farmers).
  * Answers to questions arrive later as notifications; other commands reply at once.
  */
 export async function handleInboundSms(db, { from, text }) {
@@ -112,6 +116,20 @@ export async function handleInboundSms(db, { from, text }) {
   if (!user || user.role !== "farmer") {
     await sendSms(phone, t(lang, user ? "ussd.farmers_only" : "sms.unregistered"));
     return { handled: true, command: "rejected" };
+  }
+  if (command === "pest") {
+    // UDUKOKO <crop> <what you see>: the first word is the crop.
+    const parsed = /^(\S{2,100})\s+(.{5,1000})$/s.exec(argument);
+    const district = await resolveDistrict(db, user.district).catch(() => null);
+    if (!parsed || !district) {
+      await sendSms(phone, t(lang, "sms.pest_help"));
+      return { handled: true, command: "help" };
+    }
+    await withTransaction((client) => createPestReport(client, {
+      reporterId: user.id, cropName: parsed[1], kind: "other", description: parsed[2], district, channel: "sms",
+    }));
+    await sendSms(phone, t(lang, "sms.pest_received", { crop: parsed[1] }));
+    return { handled: true, command };
   }
   if (argument.length < 5) {
     await sendSms(phone, t(lang, "sms.help"));
