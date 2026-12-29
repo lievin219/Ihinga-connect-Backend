@@ -10,6 +10,7 @@ import {
   optionalText, parsePagination, rejectUnknownFields, requireEnum, requireObject, requireText, requireUuid,
 } from "../lib/validation.js";
 import { notify, scheduleSmsFlush } from "../notifications/service.js";
+import { validatePhotoReference } from "../uploads/routes.js";
 
 registerMessages({
   en: {
@@ -50,6 +51,7 @@ function report(row) {
     district: row.district,
     sector: row.sector,
     channel: row.channel,
+    photoUrl: row.photo_url,
     status: row.status,
     alertId: row.alert_id,
     reviewNote: row.review_note,
@@ -73,12 +75,12 @@ function pestAlert(row) {
 }
 
 /** Records a report and tells the district's advisers. Shared by the API and the SMS command. */
-export async function createPestReport(client, { reporterId, cropName, kind, description, district, sector, channel }) {
+export async function createPestReport(client, { reporterId, cropName, kind, description, district, sector, channel, photoUrl }) {
   const id = randomUUID();
   const inserted = await client.query(
-    `INSERT INTO pest_reports (id, reporter_id, crop_name, kind, description, district, sector, channel)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    [id, reporterId, cropName, kind, description, district, sector ?? null, channel],
+    `INSERT INTO pest_reports (id, reporter_id, crop_name, kind, description, district, sector, channel, photo_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+    [id, reporterId, cropName, kind, description, district, sector ?? null, channel, photoUrl ?? null],
   );
   const similar = await client.query(
     `SELECT COUNT(*)::int AS count FROM pest_reports
@@ -124,13 +126,14 @@ router.use(authenticate);
 
 router.post("/", requireRole(...REPORTERS), asyncRoute(async (request, response) => {
   const body = requireObject(request.body);
-  rejectUnknownFields(body, ["cropName", "kind", "description", "district", "sector"]);
+  rejectUnknownFields(body, ["cropName", "kind", "description", "district", "sector", "photoUrl"]);
   const values = {
     cropName: requireText(body.cropName, "cropName", { max: 100 }),
     kind: requireEnum(body.kind, "kind", KINDS),
     description: requireText(body.description, "description", { min: 5, max: 1000 }),
     district: await resolveDistrict(pool, body.district ?? request.authUser.district),
     sector: optionalText(body.sector, "sector", { max: 100 }) ?? request.authUser.sector,
+    photoUrl: await validatePhotoReference(pool, body.photoUrl, request.authUser.id),
   };
   const created = await withTransaction((client) => createPestReport(client, {
     ...values, reporterId: request.authUser.id, channel: "web",
