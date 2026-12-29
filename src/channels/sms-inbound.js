@@ -5,6 +5,7 @@ import { resolveDistrict } from "../lib/districts.js";
 import { t } from "../lib/i18n.js";
 import { sendSms } from "../notifications/sms.js";
 import { checkProductCode } from "../verification/service.js";
+import { createPriceAlert } from "../market/alerts.js";
 import "./messages.js";
 
 const COMMANDS = {
@@ -14,7 +15,31 @@ const COMMANDS = {
   PRICE: "price",
   GENZURA: "check",
   CHECK: "check",
+  MENYESHA: "alert",
+  ALERT: "alert",
 };
+
+const STOP_WORDS = new Set(["HAGARIKA", "STOP"]);
+
+/** MENYESHA <crop> <price>: farmers hear when the price rises to it, buyers when it falls to it. */
+async function alertReply(db, lang, user, argument) {
+  if (STOP_WORDS.has(argument.toUpperCase())) {
+    await db.query("UPDATE price_alerts SET is_active = FALSE WHERE user_id = $1 AND is_active", [user.id]);
+    return t(lang, "sms.alert_stopped");
+  }
+  const parsed = /^(.{1,100}?)\s+(\d{1,9})(?:\s*(?:rwf|frw)?)?$/i.exec(argument);
+  if (!parsed) {
+    return t(lang, "sms.alert_help");
+  }
+  const district = await resolveDistrict(db, user.district).catch(() => null);
+  const direction = user.role === "customer" ? "below" : "above";
+  try {
+    await createPriceAlert(db, user.id, { cropName: parsed[1], district, direction, target: parsed[2] });
+  } catch {
+    return t(lang, "sms.alert_full");
+  }
+  return t(lang, `sms.alert_set_${direction}`, { crop: parsed[1], price: parsed[2], district: district ?? "Rwanda" });
+}
 
 async function priceReply(db, lang, crop) {
   const result = await db.query(
@@ -41,7 +66,7 @@ async function priceReply(db, lang, crop) {
 
 /**
  * Handles an incoming SMS. Supported commands (Kinyarwanda or English keyword, then text):
- *   BAZA|ASK <question>, IGICIRO|PRICE <crop>, GENZURA|CHECK <code>.
+ *   BAZA|ASK <question>, IGICIRO|PRICE <crop>, GENZURA|CHECK <code>, MENYESHA|ALERT <crop> <price> or STOP.
  * Answers to questions arrive later as notifications; other commands reply at once.
  */
 export async function handleInboundSms(db, { from, text }) {
@@ -76,6 +101,11 @@ export async function handleInboundSms(db, { from, text }) {
       product: outcome.product?.name ?? "",
       batch: outcome.batchNumber ?? "",
     }));
+    return { handled: true, command };
+  }
+
+  if (command === "alert") {
+    await sendSms(phone, user ? await alertReply(db, lang, user, argument) : t(lang, "sms.unregistered"));
     return { handled: true, command };
   }
 
