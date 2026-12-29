@@ -20,11 +20,14 @@ import {
 } from "../lib/validation.js";
 import { notify, scheduleSmsFlush } from "../notifications/service.js";
 import { askQuestion, escalateQuestion } from "./service.js";
+import pestsRouter from "./pests.js";
 
 const router = Router();
 const TOPICS = ["planting", "fertilizer", "pests", "disease", "harvest", "storage", "marketing", "other"];
 const CONTENT_EDITORS = ["agronomist", "admin"];
 const ADVISERS = ["agronomist", "government_agent"];
+
+router.use("/pests", pestsRouter);
 
 function article(row, { full = true } = {}) {
   return {

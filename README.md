@@ -26,7 +26,9 @@ The API listens on port `3000` by default. Set `PORT` in `.env` to change it. Ne
 All request and response bodies are JSON.
 
 - `POST /api/auth/register` creates a self-service account. Required fields: `fullName`, `phone`, `email`, `district`, `password`, `role` (`farmer`, `customer` (buyer), `driver`, or `input_seller`), and `acceptPrivacyPolicy: true`. Optional: `sector` and `preferredLanguage` (`rw`, the default, or `en`). `district` must be one of Rwanda's 30 districts. Phone numbers must use international format; passwords must be at least 12 characters and no more than 72 UTF-8 bytes. A verification email is sent.
-- `POST /api/auth/login` accepts `phone` and `password`, returning a 15-minute bearer access token and the user's profile. Email verification is required for password recovery, but not for login.
+- `POST /api/auth/login` accepts `phone` and `password`, returning a 15-minute bearer access token, a 30-day `refreshToken` and the user's profile. Email verification is required for password recovery, but not for login.
+- `POST /api/auth/refresh` accepts `{ "refreshToken": "..." }` and returns a new access token and a new refresh token; the old refresh token stops working. Sending an old token again after 30 seconds ends every session that came from the same sign-in. Within 30 seconds (two tabs refreshing at once) it returns `409` so the client can use the newer token. A password reset or deactivation ends refresh tokens too.
+- `POST /api/auth/logout` accepts `{ "refreshToken": "..." }` and ends that sign-in. It returns `204`.
 - `GET /api/auth/me` returns the authenticated user's profile. Send `Authorization: Bearer <accessToken>`.
 - `PATCH /api/auth/me` updates one or more of `fullName`, `district`, `sector`, and `preferredLanguage`.
 - `POST /api/auth/verify-email` accepts `{ "token": "..." }` to verify an email.
@@ -34,7 +36,7 @@ All request and response bodies are JSON.
 - `POST /api/auth/forgot-password` accepts `{ "email": "..." }`. A reset email is sent only to a verified address; the response does not reveal whether an account exists.
 - `POST /api/auth/reset-password` accepts `{ "token": "...", "password": "..." }`.
 - `POST /api/auth/admin/users` lets an administrator invite an `agronomist`, `government_agent`, `government`, or `admin` account. Required profile fields are `fullName`, `phone`, `email`, `district`, and `role`; the invited user sets their password from the email link. Requires an administrator bearer token.
-- `POST /api/auth/accept-invitation` accepts `{ "token": "...", "password": "..." }`.
+- `POST /api/auth/accept-invitation` accepts `{ "token": "...", "password": "..." }` and signs the user in, like login.
 
 Farmers, customers, drivers and input sellers can self-register. Agronomist, government and administrator roles cannot be self-selected during registration; an administrator must invite them. Create the first administrator locally with the CLI command above. Email verification and password-reset links point to the matching routes on `APP_BASE_URL`; the frontend should read the `token` query parameter and submit it to the API endpoint listed above.
 
@@ -44,7 +46,7 @@ Crop listings can be browsed without signing in. Contact details require a valid
 
 - `GET /api/crops` publicly lists available crops. Optional query parameters: `search`, `district`, `province`, `availableBy` (YYYY-MM-DD: harvest ready on or before), `minQuantity`, `maxPrice`, `qualityGrade` (`A`, `B`, `C`), `limit` (default 20, maximum 100), and `offset` (default 0).
 - `GET /api/crops/:cropId` publicly returns an available listing without the farmer's phone number.
-- `GET /api/crops/:cropId/contact` returns the farmer's name, phone, and district to any signed-in user.
+- `GET /api/crops/:cropId/contact` returns the farmer's name and district to any signed-in user. `phone` is filled in, and `phoneShared` is `true`, only for buyers who have paid for one of this farmer's orders, the farmer and admins. This keeps deals and payments in the app (risk 6).
 - `GET /api/crops/mine` returns all listings belonging to the signed-in farmer, including unavailable listings.
 - `POST /api/crops` creates a listing (posting an expected harvest). Required JSON fields: `cropName`, `quantityAvailable`, and `unit`. Optional fields:
   - `pricePerUnitRwf`: asking price in Rwandan francs per unit.
@@ -58,6 +60,16 @@ Crop listings can be browsed without signing in. Contact details require a valid
 
 Quantities support up to three decimal places; asking prices support up to two. The unit is farmer-defined (for example `kg`, `bag`, or `crate`). Decimal values are returned as strings to preserve precision.
 
+## Listing questions API (buyer and farmer messages)
+
+Buyers ask the farmer about a listing inside the app. There is one conversation per listing and buyer. Numbers of nine digits or more (phone numbers, mobile money accounts) are replaced with `[…]`, and `contactHidden` marks those messages.
+
+- `POST /api/inquiries` (buyers) accepts `{ "listingId": "...", "body": "..." }`. It starts the conversation and texts the farmer (`201`), or adds to the existing one (`200`). Returns `inquiryId` and the saved `message`.
+- `GET /api/inquiries` lists the signed-in user's conversations as buyer or farmer, newest first, with `lastMessage` and `unread`.
+- `GET /api/inquiries/unread-count` returns `{ "count": n }`.
+- `GET /api/inquiries/:inquiryId` returns the conversation and its messages, and marks it read.
+- `POST /api/inquiries/:inquiryId/messages` (the buyer or the farmer) accepts `{ "body": "..." }`. The other side gets an in-app notification.
+
 ## Market API
 
 - `GET /api/market/prices` returns recent market prices. Optional `crop` and `district`. The response has `official` (latest price per crop, district and market recorded in the last 60 days) and `listings` (minimum, average and maximum asking price per kilogram across available listings).
@@ -66,6 +78,13 @@ Quantities support up to three decimal places; asking prices support up to two. 
 - `GET /api/market/requests/mine` lists the signed-in buyer's requests.
 - `POST /api/market/requests` lets a buyer (`customer`) post what they want: `cropName`, `quantityKg`, and optional `maxPricePerKgRwf`, `district` (defaults to the buyer's), `neededBy`, `notes`.
 - `DELETE /api/market/requests/:requestId` closes a request.
+
+Price alerts (any signed-in user, up to 20 active):
+
+- `GET /api/market/alerts` lists the user's alerts.
+- `POST /api/market/alerts` accepts `cropName`, `direction` (`above` or `below`), `targetPricePerKgRwf` and optional `district` (any district when left out).
+- `PATCH /api/market/alerts/:alertId` accepts `{ "isActive": true|false }`. `DELETE` removes the alert.
+- When a market price is recorded with an `observedOn` in the last three days, alerts that it meets are sent by SMS. For `below` alerts, a new listing whose price per kilogram is at or under the target also triggers one. Each alert texts at most once every 24 hours.
 
 ## Farm inputs API
 
@@ -102,7 +121,7 @@ Group input orders (farmers in the same district pool an order on one offer; pay
 - `GET /api/verify/products/:code` (public; logged with the user's district when a token is sent) checks a QR or typed product code. `result` is `genuine`, `recalled`, `expired` or `unknown`, with plain advice. Every check is recorded for aggregate reporting. Limited to 30 checks per minute per client.
 - `POST /api/verify/codes` (admin, government) registers up to 1000 codes for a product batch: `productId`, `batchNumber`, `codes`, optional `expiresOn`. Codes are 6 to 40 letters, digits or dashes, stored upper-case.
 - `POST /api/verify/recalls` (admin, government) recalls a batch: `productId`, `batchNumber`.
-- `POST /api/verify/reports` (signed in) reports a suspected fake: `description` plus at least one of `sellerUserId`, `sellerName`, `productCode`, `productName`; optional `district` (defaults to the reporter's) and `photoUrl` (https). Government staff, and government agents in that district, are notified.
+- `POST /api/verify/reports` (signed in) reports a suspected fake: `description` plus at least one of `sellerUserId`, `sellerName`, `productCode`, `productName`; optional `district` (defaults to the reporter's) and `photoUrl` (see Photo uploads). Government staff, and government agents in that district, are notified.
 - `GET /api/verify/reports/mine` lists the user's reports.
 - `GET /api/verify/reports` (admin, government, government agents) lists reports. Optional `status`, `district`. Government agents only see their own district.
 - `PATCH /api/verify/reports/:reportId` (same roles) sets `status` (`investigating`, `confirmed`, `dismissed`) and optional `note`. The reporter is notified.
@@ -134,13 +153,21 @@ Plantings and timed tips:
 
 Voice questions are not supported yet; they need a telecom IVR partner.
 
+Pest and disease alerts (from neighbours' reports):
+
+- `POST /api/advice/pests` (farmers, agronomists, government agents) accepts `cropName`, `kind` (`pest`, `disease` or `other`), `description` and optional `district` (defaults to the user's) and `sector`. Advisers working in the district are notified, with the number of similar reports in the last 14 days. Admins are notified when the district has no advisers.
+- `GET /api/advice/pests/mine` lists the user's reports.
+- `GET /api/advice/pests/queue` (agronomists, government agents, admins) lists reports. Optional `status` (default `new`), `district`, `limit`, `offset`. Each report has `similarReports`.
+- `POST /api/advice/pests/:reportId/review` accepts `decision` (`confirmed` or `dismissed`), `advice` (required to confirm, at most 300 characters so it fits an SMS) and optional `note`. Confirming creates a warning and confirms other open reports of the same crop in the district from the last 14 days. It texts farmers with a growing planting of that crop in the district, and everyone who reported it. Dismissing tells the reporter, with the note.
+- `GET /api/advice/pests/alerts` (public) lists warnings from the last 60 days. Optional `district`, `crop`. Warnings for the farmer's district also appear in `GET /api/farmers/me/summary` as `pest_confirmed` alerts.
+
 ## Group buying API
 
 Buyers in other locations pool their orders on a farmer's listing, choose a delivery hub, and each pay only their share of the goods and the transport. All endpoints need a bearer token.
 
 Order status flow: `open` → `awaiting_payment` → `ready_for_pickup` → `in_transit` → `delivered`, or `cancelled` before pickup.
 
-- `GET /api/hubs` (public) lists active delivery hubs. Optional `district`.
+- `GET /api/hubs` (public) lists open delivery hubs. Optional `district`. Admins can add `includeClosed=true` to see closed hubs too, so they can reopen them. New orders cannot use a closed hub.
 - `POST /api/hubs` and `PATCH /api/hubs/:hubId` (admin) manage hubs: `name`, `district`, optional `sector`, `address`, `latitude` and `longitude` (together), `isActive`.
 - `GET /api/group-orders` lists open group orders buyers can join. Optional `crop`, `district` (hub district), `listingId`, `limit`, `offset`.
 - `GET /api/group-orders/mine` lists orders the user buys in or sells.
@@ -175,8 +202,9 @@ Jobs (drivers must be approved with valid licence and insurance):
 - `GET /api/transport/jobs/:jobId` returns a job to its driver, its farmer, admins, or (while open) any driver.
 - `GET /api/transport/orders/:orderId` returns the transport job of a group order to its farmer, buyers, driver and admins. The farmer sees the `pickupCode`; buyers see the driver's name, phone and plate once assigned.
 - `POST /api/transport/jobs/:jobId/accept` takes an open job. Perishable loads need a covered or refrigerated vehicle. The load must fit the vehicle's capacity alongside the driver's other jobs that day.
-- `POST /api/transport/jobs/:jobId/release` withdraws from an assigned job before pickup; it reopens for other drivers.
-- `POST /api/transport/jobs/:jobId/pickup` with the farmer's `code` (and optional `photoUrl`, https) confirms pickup; the order becomes `in_transit` and buyers are notified.
+- `POST /api/transport/jobs/:jobId/release` withdraws from an assigned job before pickup. The job reopens and other suitable drivers are texted. Withdrawing on or after the pickup day is recorded as a late withdrawal.
+- Backup drivers (risk 4): run `npm run jobs:transport` every hour. A job still assigned after its pickup day is taken from the driver, recorded as a missed pickup, moved to today, and sent urgently to other suitable drivers (not the one who missed it). The farmer and buyers are told a new driver is being found. When a driver reaches three missed pickups or late withdrawals in 90 days, admins are notified to review them. The platform does not suspend drivers on its own. Counts appear in `GET /api/transport/drivers` (`noShows90Days`) and on the driver's trust record (`missedPickups`, `lateWithdrawals`).
+- `POST /api/transport/jobs/:jobId/pickup` with the farmer's `code` (and optional `photoUrl`, see Photo uploads) confirms pickup; the order becomes `in_transit` and buyers are notified.
 - `POST /api/transport/jobs/:jobId/deliver` with a buyer's delivery `code` (and optional `photoUrl`) confirms delivery. Escrow is released: the farmer receives the goods total minus `MARKETPLACE_COMMISSION_PERCENT` and the driver the transport cost minus `TRANSPORT_FEE_PERCENT`. Platform fees stay in escrow as revenue.
 
 Each code allows five wrong attempts; after that the job is locked (`423`) until support helps. Document photos are referenced by URL only; file upload is not part of the API yet.
@@ -236,6 +264,8 @@ Farmers with basic phones use Ihinga through USSD and SMS. Both endpoints follow
 
 - `BAZA <question>` / `ASK <question>`: a registered farmer asks an agronomist.
 - `IGICIRO <crop>` / `PRICE <crop>`: anyone gets recent market and listing prices.
+- `MENYESHA <crop> <price>` / `ALERT <crop> <price>`: a registered user sets a price alert in their district (farmers hear when the price rises to the target, buyers when it falls to it). `MENYESHA HAGARIKA` / `ALERT STOP` turns all their alerts off.
+- `UDUKOKO <crop> <what you see>` / `PEST <crop> <what you see>`: a registered farmer reports a pest or disease in their district.
 - `GENZURA <code>` / `CHECK <code>`: anyone checks a product code.
 - Anything else gets a help message.
 
@@ -281,6 +311,13 @@ Every signed-in user has an in-app notification inbox. Messages are written in t
 SMS are queued in the same database transaction as the change they describe and sent after it commits. Failed sends are retried up to three times; run `npm run jobs:sms` on a schedule (for example every minute) to retry them. Set `SMS_PROVIDER=log` in development to print SMS to the console, or `SMS_PROVIDER=africastalking` with `AT_USERNAME`, `AT_API_KEY` and optionally `AT_SENDER_ID` to send real messages.
 
 Message texts live in `src/lib/i18n.js`. The Kinyarwanda texts are first drafts and need review by a Kinyarwanda content specialist.
+
+## Photo uploads
+
+- `POST /api/uploads` (signed in) takes the image itself as the request body, with `Content-Type` set to `image/jpeg`, `image/png` or `image/webp`. The limit is 5 MB. The file's bytes must match the type. It returns `{ "upload": { "id", "url": "/uploads/<name>" } }`. Each user can upload up to 50 photos a day.
+- `GET /uploads/<name>` serves the photo. Names are random, and photos are public to anyone who has the link.
+- Photo fields accept an uploaded `url` that belongs to the same user, or an https link: `photoUrl` on crop listings (`POST`/`PATCH /api/crops`), pest reports, fake product reports, and pickup and delivery confirmations.
+- Files are saved in `UPLOAD_DIR` (default `uploads/`). In production, point it at a persistent volume and back it up.
 
 ## Reference data
 

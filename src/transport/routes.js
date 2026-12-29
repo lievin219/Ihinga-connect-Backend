@@ -1,3 +1,4 @@
+import { validatePhotoReference } from "../uploads/routes.js";
 import { Router } from "express";
 import { pool, withTransaction } from "../db.js";
 import { asyncRoute } from "../http.js";
@@ -147,18 +148,6 @@ function transportJob(row, viewer) {
   return job;
 }
 
-function validatePhotoUrl(value) {
-  if (value === undefined || value === null) {
-    return null;
-  }
-
-  const url = requireText(value, "photoUrl", { max: 500 });
-  if (!/^https:\/\//.test(url)) {
-    throw new HttpError(400, "photoUrl must be an https URL.");
-  }
-
-  return url;
-}
 
 router.use(authenticate);
 
@@ -237,14 +226,19 @@ router.get("/drivers", requireRole("admin"), asyncRoute(async (request, response
     ? null
     : requireEnum(request.query.status, "status", ["pending", "approved", "rejected", "suspended"]);
   const result = await pool.query(
-    `SELECT dp.*, u.full_name, u.phone
+    `SELECT dp.*, u.full_name, u.phone,
+            (SELECT COUNT(*)::int FROM driver_no_shows n
+             WHERE n.driver_id = dp.user_id AND n.created_at >= NOW() - INTERVAL '90 days') AS no_shows_90_days
      FROM driver_profiles dp JOIN users u ON u.id = dp.user_id
      WHERE ($1::text IS NULL OR dp.verification_status = $1)
      ORDER BY dp.updated_at, dp.user_id
      LIMIT $2 OFFSET $3`,
     [status, limit, offset],
   );
-  response.json({ items: result.rows.map((row) => driverProfile(row)), pagination: { limit, offset } });
+  response.json({
+    items: result.rows.map((row) => ({ ...driverProfile(row), noShows90Days: row.no_shows_90_days })),
+    pagination: { limit, offset },
+  });
 }));
 
 router.post("/drivers/:userId/review", requireRole("admin"), asyncRoute(async (request, response) => {
@@ -422,15 +416,15 @@ router.post("/jobs/:jobId/release", requireRole("driver"), asyncRoute(async (req
   response.status(204).end();
 }));
 
-function confirmationBody(request) {
+async function confirmationBody(request) {
   const body = requireObject(request.body);
   rejectUnknownFields(body, ["code", "photoUrl"]);
-  return { code: body.code, photoUrl: validatePhotoUrl(body.photoUrl) };
+  return { code: body.code, photoUrl: await validatePhotoReference(pool, body.photoUrl, request.authUser.id) };
 }
 
 router.post("/jobs/:jobId/pickup", requireRole("driver"), asyncRoute(async (request, response) => {
   const jobId = requireUuid(request.params.jobId, "jobId");
-  const input = confirmationBody(request);
+  const input = await confirmationBody(request);
   const result = await withTransaction((client) => confirmPickup(client, jobId, request.authUser.id, input));
   if (!result.ok) {
     throw new HttpError(400, "The pickup code is not correct.");
@@ -443,7 +437,7 @@ router.post("/jobs/:jobId/pickup", requireRole("driver"), asyncRoute(async (requ
 
 router.post("/jobs/:jobId/deliver", requireRole("driver"), asyncRoute(async (request, response) => {
   const jobId = requireUuid(request.params.jobId, "jobId");
-  const input = confirmationBody(request);
+  const input = await confirmationBody(request);
   const result = await withTransaction((client) => confirmDelivery(client, jobId, request.authUser.id, input));
   if (!result.ok) {
     throw new HttpError(400, "The delivery code is not correct.");

@@ -115,3 +115,32 @@ test("SMS commands: questions from farmers, checks from anyone", { skip: skipRea
   const afterCount = await ctx.pool.query("SELECT COUNT(*)::int AS count FROM questions");
   assert.equal(afterCount.rows[0].count, before.rows[0].count);
 });
+
+test("SMS price alerts: set and stop", { skip: skipReason }, async () => {
+  const sms = (from, text) => ctx.request("POST", `/api/channels/sms?key=${KEY}`, {
+    form: { from, to: "12345", text, date: new Date().toISOString(), id: "2" },
+  });
+  const farmer = await ctx.createUser({ role: "farmer", district: "Musanze" });
+  assert.equal((await sms(farmer.phone, "MENYESHA ibishyimbo 800")).status, 200);
+  const set = await ctx.pool.query("SELECT crop_name, district, direction, target_price_per_kg_rwf, is_active FROM price_alerts WHERE user_id = $1", [farmer.id]);
+  assert.deepEqual(set.rows[0], { crop_name: "ibishyimbo", district: "Musanze", direction: "above", target_price_per_kg_rwf: "800.00", is_active: true });
+
+  await sms(farmer.phone, "alert beans");
+  assert.equal((await ctx.pool.query("SELECT 1 FROM price_alerts WHERE user_id = $1", [farmer.id])).rowCount, 1, "no price, no alert");
+
+  await sms(farmer.phone, "menyesha hagarika");
+  const stopped = await ctx.pool.query("SELECT is_active FROM price_alerts WHERE user_id = $1", [farmer.id]);
+  assert.equal(stopped.rows[0].is_active, false);
+});
+
+test("SMS pest reports from farmers", { skip: skipReason }, async () => {
+  const sms = (from, text) => ctx.request("POST", `/api/channels/sms?key=${KEY}`, {
+    form: { from, to: "12345", text, date: new Date().toISOString(), id: "3" },
+  });
+  const farmer = await ctx.createUser({ role: "farmer", district: "Gicumbi" });
+  await sms(farmer.phone, "UDUKOKO ibigori amababi afite imyobo");
+  const saved = await ctx.pool.query("SELECT crop_name, district, channel, description FROM pest_reports WHERE reporter_id = $1", [farmer.id]);
+  assert.deepEqual(saved.rows[0], { crop_name: "ibigori", district: "Gicumbi", channel: "sms", description: "amababi afite imyobo" });
+  await sms(farmer.phone, "pest maize");
+  assert.equal((await ctx.pool.query("SELECT 1 FROM pest_reports WHERE reporter_id = $1", [farmer.id])).rowCount, 1);
+});

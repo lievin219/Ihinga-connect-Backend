@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { pool } from "../db.js";
 import { asyncRoute } from "../http.js";
-import { authenticate, requireRole } from "../auth/middleware.js";
+import { authenticate, optionalAuthenticate, requireRole } from "../auth/middleware.js";
 import { HttpError } from "../auth/errors.js";
 import { resolveDistrict } from "../lib/districts.js";
 import {
@@ -31,13 +31,15 @@ function hub(row) {
   };
 }
 
-router.get("/", asyncRoute(async (request, response) => {
+// Open hubs for everyone. Admins can add ?includeClosed=true to manage closed hubs too.
+router.get("/", optionalAuthenticate, asyncRoute(async (request, response) => {
   const district = request.query.district ? await resolveDistrict(pool, request.query.district) : null;
+  const includeClosed = request.query.includeClosed === "true" && request.authUser?.role === "admin";
   const result = await pool.query(
     `SELECT * FROM delivery_hubs
-     WHERE is_active = TRUE AND ($1::text IS NULL OR district = $1)
-     ORDER BY district, name`,
-    [district],
+     WHERE ($2 OR is_active = TRUE) AND ($1::text IS NULL OR district = $1)
+     ORDER BY is_active DESC, district, name`,
+    [district, includeClosed],
   );
   response.json({ items: result.rows.map(hub) });
 }));
